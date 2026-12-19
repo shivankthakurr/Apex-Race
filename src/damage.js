@@ -163,6 +163,7 @@ class DamageSystem {
   detach(c, part) {
     if (!part.o.visible) return;
     const o = part.o.clone();
+    o.traverse((m) => (m.visible = true)); // the car may be drawing its merged copy, with these meshes hidden
     part.o.visible = false;
     o.position.applyQuaternion(c.model.root.quaternion).add(c.model.root.position);
     o.quaternion.premultiply(c.model.root.quaternion);
@@ -221,6 +222,7 @@ class DamageSystem {
     if (vel > 32 && c.lost < 0) {
       c.lost = (local.x > 0 ? 1 : 0) + (local.z > 0 ? 2 : 0);
       const wheel = m.wheels[c.lost].clone();
+      wheel.traverse((o) => (o.visible = true)); // the car's own wheel meshes are hidden: instancing draws them
       wheel.position.applyQuaternion(m.root.quaternion).add(m.root.position);
       wheel.quaternion.premultiply(m.root.quaternion);
       this.throw(c, wheel, [0.3, 0.7, 0.7], 22, "wheel");

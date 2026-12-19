@@ -20,6 +20,70 @@ function batch(o) {
     list.forEach((x) => x.dispose());
   }
 }
+// Wheels and brake hubs of the whole field, drawn by instancing: one draw call per wheel part for all cars
+// instead of one per part per wheel (about 36 draws a car before). Each car keeps its wheel and hub groups,
+// which physics, steering and replays move as before; only their meshes are hidden, and every frame (right
+// before shadows and the picture are drawn) each instance takes its group's world matrix. A hidden group,
+// such as a wheel lost in a crash, gets a zero-size instance.
+const zero = new T.Matrix4().makeScale(0, 0, 0),
+  tmpMatrix = new T.Matrix4();
+class Fleet {
+  constructor(scene) {
+    this.scene = scene;
+    this.groups = [];
+    this.sets = null;
+    scene.onBeforeRender = () => this.update();
+  }
+  add(group) {
+    this.groups.push(group);
+    for (const m of group.children) if (m.isMesh) m.visible = false;
+    this.sets = null;
+  }
+  // Groups sharing geometry and materials share a set; the garage gives the player's rims their own one.
+  build() {
+    for (const s of this.sets || []) for (const p of s.parts) (this.scene.remove(p.im), p.im.dispose());
+    const sets = new Map();
+    for (const g of this.groups) {
+      const meshes = g.children.filter((m) => m.isMesh),
+        key = meshes.map((m) => m.geometry.uuid + m.material.uuid).join();
+      if (!sets.has(key)) sets.set(key, { meshes, list: [] });
+      sets.get(key).list.push(g);
+    }
+    this.sets = [...sets.values()].map(({ meshes, list }) => ({
+      list,
+      parts: meshes.map((m) => {
+        const im = new T.InstancedMesh(m.geometry, m.material, list.length);
+        im.castShadow = im.receiveShadow = true;
+        im.frustumCulled = false; // a few draws; per-instance bounds would cost more than they save
+        this.scene.add(im);
+        return { im, local: m.matrix.clone(), mat: m.material, child: meshes.indexOf(m) };
+      }),
+    }));
+  }
+  shown(o) {
+    for (; o; o = o.parent) {
+      if (!o.visible) return false;
+      if (o === this.scene) return true;
+    }
+    return false;
+  }
+  update() {
+    if (!this.sets) this.build();
+    for (const s of this.sets)
+      for (const p of s.parts)
+        for (const g of s.list)
+          if (g.children[p.child].material !== p.mat) {
+            this.build(); // a material was swapped (garage rims): regroup once
+            return this.update();
+          }
+    for (const s of this.sets)
+      s.list.forEach((g, i) => {
+        const on = this.shown(g);
+        for (const p of s.parts) p.im.setMatrixAt(i, on ? tmpMatrix.multiplyMatrices(g.matrixWorld, p.local) : zero);
+      });
+    for (const s of this.sets) for (const p of s.parts) p.im.instanceMatrix.needsUpdate = true;
+  }
+}
 function panel(parent, mat, pts) {
   const idx = [];
   for (let i = 2; i < pts.length; i++) idx.push(0, i - 1, i);
@@ -342,6 +406,34 @@ class Coupe {
           offset: o.position,
         });
       }
+    // While the car is undamaged, the shell, every panel and the glass draw as one mesh per material. A dent,
+    // a lost panel or broken glass switches the car back to its separate parts (the ones damage works on),
+    // and a repair switches it back. Same geometry and materials, so the look is identical.
+    this.detailed = [body, windows, ...this.parts.map((p) => p.o)];
+    this.whole = new T.Group();
+    root.add(this.whole);
+    root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert(),
+      sets = new Map();
+    for (const o of this.detailed)
+      for (const m of o.children)
+        if (m.isMesh) {
+          const geo = m.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+          if (!sets.has(m.material)) sets.set(m.material, []);
+          sets.get(m.material).push(geo);
+        }
+    // Thin trim (bolts, pinstripes, exhaust tips, carbon weave, small badges) casts no shadow: its shadow is
+    // under a pixel wide in the shadow map, and each would be one more draw in the shadow pass.
+    const main = [paint, glass, carbon, vent, tail, led, plate, this.logo];
+    for (const [mat, list] of sets) {
+      const m = mesh(this.whole, mergeGeometries(list), mat);
+      list.forEach((x) => x.dispose());
+      if (!main.includes(mat)) m.castShadow = false;
+    }
+    this.isWhole = false;
+    this.showWhole(true);
+    const fleet = (c.g.fleet ??= new Fleet(c.g.scene));
+    for (const o of [...this.wheels, ...this.calipers]) fleet.add(o);
     // Soft contact shadow fills the space under the chassis even at low quality.
     const ao = texture(96, 160, (ctx, w, h) => {
       ctx.scale(w, h);
@@ -357,6 +449,13 @@ class Coupe {
       new T.MeshBasicMaterial({ map: ao, transparent: true, depthWrite: false }),
     );
     this.shadow.castShadow = false;
+  }
+  // Undamaged: the merged meshes. Damaged: the separate parts. Only the parts' meshes are switched, never
+  // the part groups, whose visibility is the damage state (a lost door is a hidden group).
+  showWhole(on) {
+    this.isWhole = on;
+    this.whole.visible = on;
+    for (const o of this.detailed) for (const m of o.children) m.visible = !on;
   }
   dent(point, normal, vel) {
     const radius = clamp(0.59 + vel * 0.043, 0.73, 2.6),
@@ -379,12 +478,14 @@ class Coupe {
       }
       if (changed) {
         p.needsUpdate = true;
+        this.dented = true;
         m.geometry.computeVertexNormals();
         m.geometry.computeBoundingSphere();
       }
     }
   }
   repair() {
+    this.dented = false;
     for (const { m, p, base, normal } of this.panels) {
       p.array.set(base);
       p.needsUpdate = true;
@@ -404,6 +505,9 @@ class Coupe {
       r = this.root;
     r.position.copy(b.previousPosition).lerp(b.position, alpha);
     r.quaternion.copy(b.previousQuaternion).slerp(interpolator.copy(b.quaternion), alpha);
+    let whole = !this.dented && this.windows.visible;
+    for (const p of this.parts) whole &&= p.o.visible;
+    if (whole !== this.isWhole) this.showWhole(whole);
     this.shadow.visible = r.visible && r.position.y < 1.48;
     this.shadow.position.set(r.position.x, 0.032, r.position.z);
     this.shadow.quaternion.copy(r.quaternion);
@@ -445,7 +549,6 @@ function trim(c, m, body, hood, rear, wing, paint) {
   });
   const fibre = standard(0xffffff, { map: weave, metalness: 0.39, roughness: 0.32 });
   const white = standard(0xd4d9d6, { metalness: 0.35 });
-  const gold = standard(0xff9b14, { metalness: 0.44 });
   const racing = texture(1024, 384, (x, w, h) => {
     x.fillStyle = "#101217";
     x.fillRect(0, 0, w, h);
@@ -470,7 +573,7 @@ function trim(c, m, body, hood, rear, wing, paint) {
       x.fill();
     }
   });
-  const logo = standard(0xffffff, { map: racing, roughness: 0.32 });
+  const logo = (m.logo = standard(0xffffff, { map: racing, roughness: 0.32 }));
   m.calipers = [];
   for (const s of sides) {
     const d = m.parts.find((a) => a.name === "door" && a.o.position.x * s > 0).o;
@@ -501,22 +604,8 @@ function trim(c, m, body, hood, rear, wing, paint) {
     for (const k of [-1, 1]) bar(wing, carbon, [s * 0.605, -0.154, 0], [s * 0.88, 0.02, k * 0.082], 0.023);
   }
   for (let i = 0; i < 4; i++) {
-    const hub = new T.Group(),
-      s = i % 2 ? 1 : -1;
+    const hub = caliper(i % 2 ? 1 : -1);
     m.root.add(hub);
-    box(hub, gold, s * 0.158, 0.022, 0.18, 0.029, 0.169, 0.078, 0.011);
-    const disc = mesh(
-      hub,
-      new T.CylinderGeometry(0.212, 0.212, 0.013, 32),
-      standard(0x686b71, { metalness: 0.77, roughness: 0.43 }),
-      s * 0.144,
-    );
-    disc.rotation.z = PI / 2;
-    mesh(hub, new T.CylinderGeometry(0.043, 0.043, 0.33, 10), alloy, -s * 0.21, 0.14);
-    for (let k = 0; k < 6; k++)
-      mesh(hub, new T.TorusGeometry(0.057, 0.009, 4, 9), gold, -s * 0.21, 0.044 + k * 0.035).rotation.x =
-        PI / 2;
-    batch(hub);
     m.calipers.push(hub);
   }
   mesh(
@@ -529,6 +618,24 @@ function trim(c, m, body, hood, rear, wing, paint) {
   );
   box(body, fibre, 0, 0.779, 0.212, 1.313, 0.009, 1.046);
   for (let i = -1; i <= 1; i++) box(body, paint, i * 0.17, 0.793, 0.616, 0.024, 0.026, 0.209, 0.011);
+}
+// Brake hub (caliper, disc, strut, spring), built once per side and shared by every car like the wheels,
+// so the whole field's hubs draw as a few instanced meshes.
+const caliperTemplates = [],
+  gold = standard(0xff9b14, { metalness: 0.44 }),
+  discMetal = standard(0x686b71, { metalness: 0.77, roughness: 0.43 });
+function caliper(s) {
+  if (caliperTemplates[+(s > 0)]) return caliperTemplates[+(s > 0)].clone();
+  const hub = new T.Group();
+  box(hub, gold, s * 0.158, 0.022, 0.18, 0.029, 0.169, 0.078, 0.011);
+  const disc = mesh(hub, new T.CylinderGeometry(0.212, 0.212, 0.013, 32), discMetal, s * 0.144);
+  disc.rotation.z = PI / 2;
+  mesh(hub, new T.CylinderGeometry(0.043, 0.043, 0.33, 10), alloy, -s * 0.21, 0.14);
+  for (let k = 0; k < 6; k++)
+    mesh(hub, new T.TorusGeometry(0.057, 0.009, 4, 9), gold, -s * 0.21, 0.044 + k * 0.035).rotation.x = PI / 2;
+  batch(hub);
+  caliperTemplates[+(s > 0)] = hub;
+  return hub.clone();
 }
 function tread(o, side) {
   const tire = texture(1024, 128, (ctx, w, h) => {
