@@ -275,7 +275,7 @@ class AutoQuality {
       this.good = 0;
       const room = gpu === null ? true : gpu < 9;
       if (room && scale < Math.min(1, this.ceil) - 0.02) scale = Math.min(1, this.ceil, scale * 1.08);
-      else if (room && scale >= 0.98 && tier < 2 && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
+      else if (room && scale >= 0.98 && tier < (view.touch ? 1 : 2) && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
         tier++;
         scale = 0.85;
         this.ceil = 1;

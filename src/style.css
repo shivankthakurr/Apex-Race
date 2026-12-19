@@ -1258,3 +1258,10 @@ html.pads3d #wheel.on {
 :where(html.h550:not(.portrait)) .card .action + .link {
   display: inline-flex;
 }
+/* Held game buttons must never turn into a scroll/zoom gesture: a slight thumb slide used to cancel the
+   press (pointercancel), so steering, gas and brake let go by themselves. */
+#touch,
+#touch button,
+#touch #wheel {
+  touch-action: none;
+}

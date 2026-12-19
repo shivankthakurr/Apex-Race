@@ -245,14 +245,16 @@ class HUD {
       row("Camera", group("setCam", ["Chase", "Cockpit", "Hood", "Cinema"], g.cameraMode)) +
       row("Weather", group("setW", g.climate.names, g.climate.mode)) +
       row("Time", group("setT", ["Sunset", "Night"], g.night ? 1 : 0)) +
-      row("Sound", group("setS", ["On", "Off"], g.audio.muted ? 1 : 0));
+      row("Sound", group("setS", ["On", "Off"], g.audio.muted ? 1 : 0)) +
+      row("FPS limit", group("setCap", ["60", "Max"], g.fpsCap ? 0 : 1));
     if (touch) {
       body += row("Steering", group("setSteer", ["Arrows", "Wheel", "Tilt"], steerModes.indexOf(g.touch.mode)));
-      if (g.touch.mode !== "arrows")
-        body +=
-          '<label class="setRow"><span>Sensitivity</span><input type="range" min="1" max="10" step="1" id="sense" value="' +
-          g.touch.sense +
-          '"></label>';
+      body +=
+        '<label class="setRow"><span>' +
+        (g.touch.mode === "arrows" ? "Strength" : "Sensitivity") +
+        '</span><input type="range" min="1" max="10" step="1" id="sense" value="' +
+        g.touch.sense +
+        '"></label>';
       const problem = g.touch.mode === "tilt" && g.touch.tiltProblem();
       if (problem) body += '<p class="tip">' + problem + "</p>";
     }
@@ -289,6 +291,12 @@ class HUD {
     });
     pick("setT", (i) => {
       if (i !== (g.night ? 1 : 0)) g.action("KeyT");
+    });
+    pick("setCap", (i) => {
+      g.fpsCap = i ? 0 : 60;
+      try {
+        localStorage.setItem("apex.cap", i ? "0" : "60");
+      } catch {}
     });
     pick("setS", (i) => {
       if (i !== (g.audio.muted ? 1 : 0)) g.action("KeyM");

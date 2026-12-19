@@ -1,5 +1,6 @@
 import { T, V, TAU, PI, clamp } from './common.js';
 import { mesh, standard, scatter, texture, surface } from './scene.js';
+import { rigid } from './physics.js';
 
 // All maps are served locally. Normal and roughness data stay linear.
 export async function sceneryTextures(){
@@ -98,6 +99,10 @@ export class Greenery{
     const p=new V(x,-.06,z),scale=h/size.y;
     const o=new T.Object3D();o.position.copy(p);o.rotation.y=rng()*TAU;o.scale.setScalar(scale);o.updateMatrix();
     patches[name].push({p,scale,mat:o.matrix.clone(),shade:new T.Color().setHSL(.18+rng()*.12,.09+rng()*.15,.73+rng()*.19)});
+    // Tree trunks are solid; trunk thickness grows with the tree (about 4.5% of its height).
+    // Only trees a car can reach get a collider (inside the circuit, or within a jump of the barrier).
+    const reach=(x>4&&x<143&&z>-111&&z<126)||Math.abs(g.track.nearest(p).offset)<19;
+    if(name!=='EzBush'&&reach){const t=Math.min(.75,Math.max(.3,h*.045));rigid(g,0,x,2,z,t,4,t);}
   };
   for(const z of [-93,-82,-71,-28,-14,0,14,33,43,78,94,105])for(const x of [22,135]){
    add((z%2===0?'EzAspenMedium':'EzOakLarge'),x,z,6.6+3.6*rng());

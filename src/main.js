@@ -51,7 +51,10 @@ class Game {
     this.touchSteer = 0;
     try {
       this.showFps = localStorage.getItem("apex.fps") === "1";
-    } catch {}
+      this.fpsCap = localStorage.getItem("apex.cap") === "0" ? 0 : 60;
+    } catch {
+      this.fpsCap = 60;
+    }
     this.pads = new Controls3D(this);
     this.inputs();
     size(this);
@@ -300,7 +303,7 @@ class Game {
     return {
       gas: k("KeyW", "ArrowUp") || p.gas || 0,
       brake: k("KeyS", "ArrowDown") || p.brake || 0,
-      steer: k("KeyA", "ArrowLeft") - k("KeyD", "ArrowRight") || this.touchSteer || p.steer || 0,
+      steer: (k("KeyA", "ArrowLeft") - k("KeyD", "ArrowRight")) * this.touch.arrowGain() || this.touchSteer || p.steer || 0,
       hand: k("Space") || p.hand,
       nitro: k("ShiftLeft", "ShiftRight") || p.nitro,
     };
@@ -466,6 +469,15 @@ class Game {
   }
   loop(t) {
     requestAnimationFrame((time) => this.loop(time));
+    // FPS limit (Settings): on 90/120/144 Hz screens draw at most ~60 frames a second. Phones then stay
+    // cool and hold a steady 60 instead of starting at 100+ and throttling down to 40-50 when hot.
+    if (this.fpsCap) {
+      const step = 1000 / this.fpsCap;
+      this.capClock = (this.capClock ?? step) + (t - (this.capPrev ?? t));
+      this.capPrev = t;
+      if (this.capClock < step - 3) return;
+      this.capClock = Math.min(this.capClock - step, step);
+    }
     const real = clamp((t - this.last) * 0.001, 0, 0.15);
     this.last = t;
     this.controller();

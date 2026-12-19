@@ -109,6 +109,10 @@ class TouchControls {
     a = ((a % 360) + 360) % 360;
     return a === 270 ? 1 : -1;
   }
+  // Steering strength for the arrow buttons (the same 1-10 slider): 5 is the car's normal lock.
+  arrowGain() {
+    return view.touch && this.mode === "arrows" ? 0.6 + this.sense * 0.08 : 1;
+  }
   tiltLimit() {
     return Math.sin(((44 - this.sense * 3.2) * PI) / 180); // sensitivity 1 → 41°, 10 → 12° for full lock
   }
@@ -188,11 +192,11 @@ class TouchControls {
           "</button>",
       ).join("") +
       "</div>" +
-      (this.mode === "arrows"
-        ? ""
-        : '<label class="entry">Sensitivity<input type="range" min="1" max="10" step="1" id="sense" value="' +
-          this.sense +
-          '"></label>') +
+      '<label class="entry">' +
+      (this.mode === "arrows" ? "Steering strength" : "Sensitivity") +
+      '<input type="range" min="1" max="10" step="1" id="sense" value="' +
+      this.sense +
+      '"></label>' +
       '<p class="tip">' +
       tip +
       "</p>" +

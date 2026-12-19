@@ -117,6 +117,9 @@ export class District {
         islands.push([x, 0.015, z, 30, 0.078, 37, 0]);
         for (const side of [-1, 1]) {
           asset("TelegraphPole", x + 14 * side, z + 17 * side, 0.66);
+          // Poles are solid: a wooden telegraph pole and a steel lamp post (thin, full height).
+          rigid(g, 0, x + 14 * side, 4, z + 17 * side, 0.34, 8, 0.34);
+          rigid(g, 0, x + side * 14, 5.1, z - side * 16, 0.3, 10.2, 0.3);
           posts.push(
             [x + side * 14, 0.98, z - side * 16, 0.15, 1.9, 0.15],
             [x + side * 14, 5.1, z - side * 16, 0.13, 10.2, 0.13],

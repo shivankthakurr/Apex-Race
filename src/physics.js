@@ -413,10 +413,11 @@ class Car {
     if (reversing) force = -3550 * clamp((11 + v) / 3, 0, 1);
     if (this.flatTyre !== -1) force *= 0.67;
     const lock = [0.58, 0.62, 0.69][setup] / (1 + abs * 0.04 + abs * abs * 0.00076);
-    this.steer = mix(
-      this.steer,
-      (this.ai ? u.steer || 0 : (u.steer || 0) * lock) + this.pull * d * 0.021,
-      dt * 9,
+    // Front wheels never pass a real road car's ~37° lock.
+    this.steer = clamp(
+      mix(this.steer, (this.ai ? u.steer || 0 : (u.steer || 0) * lock) + this.pull * d * 0.021, dt * 9),
+      -0.65,
+      0.65,
     );
     for (let i = 0; i < 4; i++) {
       const w = rv.wheelInfos[i];
