@@ -189,6 +189,20 @@ class AIController {
     return { steer, gas: clamp((speed - v) * 0.68, 0, 1), brake: clamp((v - speed - 1) * 0.44, 0, 1) };
   }
 }
+// GT drivetrain: 420 Nm at 4,800 rpm, about 265 kW at 7,000 rpm, redline 7,400.
+const GEARS = [3.1, 2.15, 1.62, 1.28, 1.05, 0.87],
+  FINAL = 3.7,
+  DRIVELINE = 0.88,
+  WHEEL_R = 0.35,
+  IDLE = 900,
+  REDLINE = 7400,
+  SHIFT_UP = 7050,
+  SHIFT_DOWN = 6100,
+  SHIFT_TIME = 0.14;
+function engineTorque(rpm) {
+  if (rpm <= 4800) return 420 * (0.7 + (0.3 * (Math.max(rpm, 1000) - 1000)) / 3800);
+  return 420 - ((rpm - 4800) * 61) / 2200;
+}
 class Car {
   constructor(g, id, color, name) {
     Object.assign(this, {
@@ -310,6 +324,8 @@ class Car {
       bent: -1,
       prevTracks: null,
       pedal: 0,
+      shift: 0,
+      lastGear: 1,
       tc: false,
       absActive: false,
     });
@@ -361,29 +377,40 @@ class Car {
     this.braking = brake > 0 || !!u.hand;
     this.boost = !!(u.nitro && this.nitro > 0.005 && gas && v > 0);
     this.nitro = clamp(this.nitro + (this.boost ? -0.235 : u.nitro ? 0 : 0.036) * dt, 0, 1);
-    const ratio = [15, 24, 34, 45, 56, 71];
-    let gear = Math.max(1, this.gear);
-    if (!this.id && this.g.manual) {
-      gear = clamp(gear, 1, 6);
-    } else if (abs > ratio[gear - 1] && gear < 6) gear++;
-    else if (gear > 1 && abs < ratio[gear - 2] * 0.88) gear--;
-    this.gear = v < -1 ? -1 : gear;
-    this.rpm = mix(this.rpm, clamp(920 + (6250 * abs) / ratio[gear - 1] + gas * 470, 900, 8050), 0.18);
+    // Real drivetrain: engine torque curve -> gearbox -> final drive -> rear wheels. There is no speed
+    // governor; top speed is where engine power meets aero drag and rolling resistance.
     const setup = this.id ? 0 : this.g.garage.setup;
-    const limit = Math.min(
-      (57 + this.boost * 14) * (1 - d * 0.49),
-      !this.id && this.g.manual ? ratio[gear - 1] + 1.8 : 80,
-    );
     const road = Math.abs(this.offset) < 8 || (!this.id && this.g.free && this.g.district.onStreet(b.position));
     const wet = this.g.climate.wet,
       grip = road ? (2.55 + (setup === 1 ? 0.16 : 0)) * (1 - 0.16 * wet) : 1.13;
     const assists = this.id || this.g.assists;
     this.tc = this.absActive = false;
+    const manual = !this.id && this.g.manual;
+    const wheelRpm = (abs / WHEEL_R) * 9.549; // rad/s -> rpm
+    let gear = clamp(Math.max(1, this.gear), 1, 6);
+    const engineRpm = (n) => wheelRpm * GEARS[n - 1] * FINAL;
+    this.shift = Math.max(0, (this.shift || 0) - dt);
+    if (!manual && this.shift <= 0 && v > -1) {
+      if (gear < 6 && engineRpm(gear) > SHIFT_UP) {
+        gear++;
+        this.shift = SHIFT_TIME;
+      } else if (gear > 1 && engineRpm(gear - 1) < SHIFT_DOWN && (engineRpm(gear) < 3600 || brake)) {
+        gear--;
+        this.shift = SHIFT_TIME * 0.6;
+      }
+    }
+    if (manual && this.lastGear && gear !== this.lastGear) this.shift = SHIFT_TIME;
+    this.lastGear = gear;
+    this.gear = v < -1 ? -1 : gear;
+    // Below ~10 km/h the clutch slips, so the engine can sit above the wheel speed at launch.
+    const rpm = clamp(Math.max(engineRpm(gear), IDLE + gas * 2600 * clamp(1 - abs / 3, 0, 1)), IDLE, REDLINE + 150);
+    this.rpm = mix(this.rpm, rpm, 0.25);
+    const limiter = rpm >= REDLINE ? 0 : 1,
+      torque = engineTorque(rpm) * (this.boost ? 1.45 : 1) * (1 - 0.43 * d) * limiter;
     const reversing = brake && v < 0.55 && !this.ai && !this.finished && d < 1;
-    let force =
-      gas * (7200 - gear * 590) * clamp((limit - v) / 6, 0, 1) * (1 - 0.43 * d) * (this.boost ? 1.64 : 1);
+    // Total drive force at the contact patches, shared by the two rear wheels.
+    let force = this.shift > 0 ? 0 : (gas * torque * GEARS[gear - 1] * FINAL * DRIVELINE) / WHEEL_R / 2;
     if (reversing) force = -3550 * clamp((11 + v) / 3, 0, 1);
-    if (!this.id && this.g.manual) force *= clamp(0.55 + abs / ratio[gear - 1], 0.55, 1);
     if (this.flatTyre !== -1) force *= 0.67;
     const lock = [0.58, 0.62, 0.69][setup] / (1 + abs * 0.04 + abs * abs * 0.00076);
     this.steer = mix(
@@ -412,12 +439,21 @@ class Car {
       rv.applyEngineForce(i > 1 && !u.hand ? (cut ? capacity : force) : 0, i);
       rv.setBrake(u.hand && i > 1 ? 145 : braking, i);
     }
+    // Aero drag grows with v^2; off the tarmac the grass adds a lot of rolling drag.
     const drag = 0.87 * abs + (road ? 0 : 185) + (this.flatTyre >= 0 ? 64 : 0);
     b.force.x -= drag * b.velocity.x;
     b.force.z -= drag * b.velocity.z;
     if (rv.numWheelsOnGround >= 2) {
-      b.force.y -= abs * abs * 1.65;
-      if (!u.hand && this.upY > 0.65) b.torque.y -= b.angularVelocity.y * 1050;
+      // Tyre rolling resistance (Crr 0.013), opposing the direction of travel.
+      const flat = Math.hypot(b.velocity.x, b.velocity.z);
+      if (flat > 0.05) {
+        const roll = (0.013 * b.mass * 9.81 * Math.min(1, flat / 1.5)) / flat;
+        b.force.x -= roll * b.velocity.x;
+        b.force.z -= roll * b.velocity.z;
+      }
+      b.force.y -= abs * abs * 1.65; // rear wing downforce
+      // Stability control (part of the ABS + TC assists, key H): damps a spin, off when assists are off.
+      if (assists && !u.hand && this.upY > 0.65) b.torque.y -= b.angularVelocity.y * 1050;
     }
     this.drift = rv.numWheelsOnGround > 1 && abs > 5 && (!!u.hand || Math.abs(local.x) > 3.1);
   }

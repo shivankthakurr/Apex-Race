@@ -92,11 +92,15 @@ class Controls3D {
     this.needLayout = true;
     this.dirty = true;
     this.bound = new WeakSet();
+  }
+  // The second WebGL canvas is only made on a touch screen, the first time the race HUD shows.
+  init() {
+    this.tried = true;
     const canvas = document.createElement("canvas");
     canvas.id = "pads";
     $("touch").before(canvas);
     try {
-      this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+      this.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
     } catch {
       canvas.remove();
       return; // no second context: the flat DOM buttons stay visible
@@ -147,7 +151,7 @@ class Controls3D {
     const w = view.w,
       h = view.h,
       r = this.r;
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    r.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // see-through controls stay sharp enough at 1.5x and cost far less
     r.setSize(w, h, false);
     const cam = this.camera;
     cam.aspect = w / h;
@@ -404,6 +408,7 @@ class Controls3D {
     };
   }
   update(real) {
+    if (!this.tried && view.touch && !$("hud").hidden) this.init();
     if (!this.ok) return;
     if (this.needLayout && view.touch && !$("hud").hidden) this.layout();
     if (!this.visible()) return;

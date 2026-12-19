@@ -3,7 +3,7 @@ import { air, carFinish } from "./atmosphere.js";
 import { V, Q, PI, dt, clamp, mix, range, up, forward, view, measure, landscapeLock } from "./common.js";
 import { Car, Track, worldForRace } from "./physics.js";
 import { landscape, setupSky, lighting } from "./scene.js";
-import { graphics, size, sunFollow, showcase } from "./render.js";
+import { graphics, size, warm, sunFollow, showcase } from "./render.js";
 import { Coupe, Cockpit } from "./car.js";
 import { loadDome, Climate, landmarks } from "./climate.js";
 import { District, districtModels } from "./district.js";
@@ -49,6 +49,9 @@ class Game {
     this.hud = new HUD(this);
     this.touch = new TouchControls(this);
     this.touchSteer = 0;
+    try {
+      this.showFps = localStorage.getItem("apex.fps") === "1";
+    } catch {}
     this.pads = new Controls3D(this);
     this.inputs();
     size(this);
@@ -453,7 +456,9 @@ class Game {
     this.rush = mix(this.rush || 0, this.state === "race" && this.player.boost ? 1 : 0, 1 - Math.exp(-real * 6));
     this.grade.uniforms.speed.value = this.rush * clamp((Math.abs(this.player.speed) - 15) / 30, 0, 1);
     this.grade.uniforms.night.value=Number(this.night);
+    this.auto.begin();
     this.composer.render(real);
+    this.auto.end();
     if (cockpit) {
       for (const o of hidden) o.visible = true;
       this.cockpit.render();
@@ -479,6 +484,9 @@ class Game {
         this.render(0);
         this.dirty = false;
       }
+      this.meter(real);
+      // Compile every light set's shaders while the menu is on screen.
+      if (!this.warmed && (this.warmWait = (this.warmWait || 0) + 1) > 20) warm(this);
       return;
     }
     if (this.state === "count") {
@@ -493,7 +501,7 @@ class Game {
         this.bulbs[3 - Math.ceil(this.count)].color.setRGB(4, 0.02, 0.005);
       }
     } else if (this.state === "race") {
-      this.accumulator += real * (this.slow > 0 ? 0.23 : 1);
+      this.accumulator = Math.min(this.accumulator + real * (this.slow > 0 ? 0.23 : 1), dt * 4);
       this.slow = Math.max(0, this.slow - real);
       this.impactTime = Math.max(0, this.impactTime - real);
       this.shake *= Math.exp(-real * 3.75);
@@ -507,6 +515,27 @@ class Game {
     this.audio.horn(this.keys.has("KeyN") && ["count", "race"].includes(this.state));
     this.render(real);
     this.pads.update(real);
+    this.auto.update(real);
+    this.meter(real);
+    if (!this.warmed && (this.warmWait = (this.warmWait || 0) + 1) > 20) warm(this);
+  }
+  // FPS meter (Pause → FPS): frames per second, current graphics and render scale.
+  meter(real) {
+    const el = $("fpsMeter");
+    if (!this.showFps || !$("overlay").hidden) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    this.fpsFrames = (this.fpsFrames || 0) + 1;
+    this.fpsTime = (this.fpsTime || 0) + real;
+    if (this.fpsTime < 0.5) return;
+    const fps = Math.round(this.fpsFrames / this.fpsTime);
+    this.fpsFrames = this.fpsTime = 0;
+    const tier = ["Low", "Medium", "High"][this.quality],
+      mode = this.qualityMode === 3 ? "Auto " + tier : tier;
+    el.textContent = fps + " FPS · " + mode + " · " + Math.round(this.renderScale * 100) + "%";
+    el.className = fps >= 55 ? "ok" : fps >= 40 ? "mid" : "low";
   }
 }
 async function start() {

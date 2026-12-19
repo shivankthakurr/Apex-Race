@@ -22,12 +22,13 @@ class HUD {
     $("start").onclick = () => g.begin(false);
     $("day").onclick = () => g.action("KeyT");
     $("soundBtn").onclick = () => g.action("KeyM");
-    // Graphics quality is remembered; phones start on Low so the race runs smoothly.
+    // Graphics quality is remembered; everyone starts on Auto, which holds 60 fps by itself.
     let savedQuality = null;
     try {
-      savedQuality = localStorage.getItem("apex.quality");
+      savedQuality = localStorage.getItem("apex.quality2");
     } catch {}
-    $("quality").selectedIndex = savedQuality !== null ? clamp(+savedQuality, 0, 2) : view.touch ? 0 : 1;
+    // Auto (index 3) holds 60 fps by itself; Low / Medium / High stay fixed.
+    $("quality").selectedIndex = savedQuality !== null ? clamp(+savedQuality, 0, 3) : 3;
     $("quality").onchange = () => {
       size(g);
       g.dirty = true;
@@ -163,6 +164,7 @@ class HUD {
   dialog(label, title, body, actions) {
     $("overlay").hidden = false;
     $("card").innerHTML = '<div class="tag">' + label + "</div><h2>" + title + "</h2>" + body;
+    $("card").classList.remove("wide");
     for (const [i, [name, fn]] of actions.entries()) {
       const b = document.createElement("button");
       b.className = i ? "link" : "action";
@@ -214,46 +216,120 @@ class HUD {
     if (g.state === "pause") this.pause();
     else $("overlay").hidden = true;
   }
+  // In-race Settings (the ⚙ button, Esc or the gamepad's Start): the race is frozen while it is open.
   pause() {
-    const g = this.g;
-    this.dialog(
-      "Pacific Ridge",
-      "Paused",
-      "<p>" +
-        (g.free ? "Old Port · Free Drive" : "Lap " + (g.player.laps.length + 1) + " of 3") +
-        " &nbsp; · &nbsp; " +
-        clockTime(g.elapsed) +
-        '</p><div class="row"><button class="chip" id="graphics">' +
-        $("quality").value +
-        ' graphics</button><button class="chip" id="tod">' +
-        (g.night ? "Night" : "Sunset") +
-        '</button><button class="chip" id="volume">Sound ' +
-        (g.audio.muted ? "off" : "on") +
-        '</button><button class="chip" id="blur">Motion blur ' +
-        (g.motion.on ? "on" : "off") +
-        "</button></div>",
-      [
-        ["Resume", () => g.pause()],
-        [view.touch ? "Steering & controls" : "Controls", () => this.controls()],
-        [g.free ? "Restart drive" : "Restart race", () => g.begin(g.free)],
-        ["Main menu", () => g.home()],
-      ],
-    );
-    $("graphics").onclick = () => {
-      $("quality").selectedIndex = (g.quality + 1) % 3;
-      size(g);
-      g.dirty = true;
-      this.pause();
+    const g = this.g,
+      group = (id, items, cur) =>
+        '<div class="opts" id="' +
+        id +
+        '">' +
+        items.map((t, i) => '<button class="chip' + (i === cur ? " active" : "") + '" data-i="' + i + '">' + t + "</button>").join("") +
+        "</div>",
+      row = (label, html) => '<div class="setRow"><span>' + label + "</span>" + html + "</div>",
+      steerModes = ["arrows", "wheel", "tilt"],
+      touch = view.touch;
+    const qIndex = [1, 2, 3, 0][g.qualityMode]; // menu order Auto, Low, Medium, High
+    let body =
+      '<div class="settings">' +
+      row("Graphics", group("setQ", ["Auto", "Low", "Medium", "High"], qIndex)) +
+      row(
+        "Effects",
+        '<div class="opts"><button class="chip' +
+          (g.motion.on ? " active" : "") +
+          '" id="setBlur">Motion blur</button><button class="chip' +
+          (g.showFps ? " active" : "") +
+          '" id="setFps">FPS</button><button class="chip' +
+          (g.lightsOn() ? " active" : "") +
+          '" id="setLights">Headlights</button></div>',
+      ) +
+      row("Camera", group("setCam", ["Chase", "Cockpit", "Hood", "Cinema"], g.cameraMode)) +
+      row("Weather", group("setW", g.climate.names, g.climate.mode)) +
+      row("Time", group("setT", ["Sunset", "Night"], g.night ? 1 : 0)) +
+      row("Sound", group("setS", ["On", "Off"], g.audio.muted ? 1 : 0));
+    if (touch) {
+      body += row("Steering", group("setSteer", ["Arrows", "Wheel", "Tilt"], steerModes.indexOf(g.touch.mode)));
+      if (g.touch.mode !== "arrows")
+        body +=
+          '<label class="setRow"><span>Sensitivity</span><input type="range" min="1" max="10" step="1" id="sense" value="' +
+          g.touch.sense +
+          '"></label>';
+      const problem = g.touch.mode === "tilt" && g.touch.tiltProblem();
+      if (problem) body += '<p class="tip">' + problem + "</p>";
+    }
+    body += "</div>";
+    const where =
+      g.beforePause === "count"
+        ? "Starting grid"
+        : (g.free ? "Free Drive" : "Lap " + Math.min(3, g.player.laps.length + 1) + " of 3") + " · " + clockTime(g.elapsed);
+    const actions = [["Resume", () => g.pause()]];
+    if (!touch) actions.push(["Keyboard controls", () => this.controls()]);
+    actions.push([g.free ? "Restart drive" : "Restart race", () => g.begin(g.free)], ["Home screen", () => g.home()]);
+    this.dialog("Paused · " + where, "Settings", body, actions);
+    $("card").classList.add("wide");
+    const pick = (id, fn) => {
+      for (const b of $(id).querySelectorAll("[data-i]"))
+        b.onclick = async () => {
+          await fn(Number(b.dataset.i));
+          g.dirty = true;
+          this.pause();
+        };
     };
-    $("tod").onclick = () => g.action("KeyT");
-    $("volume").onclick = () => g.action("KeyM");
-    $("blur").onclick = () => {
+    pick("setQ", (i) => {
+      $("quality").selectedIndex = [3, 0, 1, 2][i];
+      size(g);
+    });
+    pick("setCam", (i) => {
+      g.cameraMode = i;
+      g.snap = true;
+    });
+    pick("setW", (i) => {
+      g.climate.mode = i;
+      g.climate.snapWet = true;
+      g.climate.label();
+    });
+    pick("setT", (i) => {
+      if (i !== (g.night ? 1 : 0)) g.action("KeyT");
+    });
+    pick("setS", (i) => {
+      if (i !== (g.audio.muted ? 1 : 0)) g.action("KeyM");
+    });
+    if (touch) {
+      pick("setSteer", async (i) => {
+        g.touch.mode = steerModes[i];
+        await g.touch.permit();
+        g.touch.save();
+        g.touch.apply();
+      });
+      const sense = $("sense");
+      if (sense)
+        sense.oninput = () => {
+          g.touch.sense = Number(sense.value);
+          g.touch.save();
+        };
+    }
+    const flip = (id, fn) =>
+      ($(id).onclick = () => {
+        fn();
+        this.pause();
+      });
+    flip("setBlur", () => {
       g.motion.on = !g.motion.on;
       try {
         localStorage.setItem("apex.blur", g.motion.on ? "1" : "0");
       } catch {}
-      this.pause();
-    };
+    });
+    flip("setFps", () => {
+      g.showFps = !g.showFps;
+      try {
+        localStorage.setItem("apex.fps", g.showFps ? "1" : "0");
+      } catch {}
+    });
+    flip("setLights", () => {
+      g.headlights = !g.lightsOn();
+      const k = $("lightsKey");
+      if (k) k.classList.toggle("lit", g.headlights);
+      if (g.pads) g.pads.dirty = true;
+    });
   }
   results() {
     const g = this.g,

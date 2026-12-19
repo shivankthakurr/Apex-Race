@@ -13,6 +13,15 @@ Use WASD or the arrow keys, Space for drift, Shift for boost, V for camera, R fo
 ## Phones
 The game always plays in landscape: a tap on a menu button goes fullscreen and locks landscape where the browser allows it, and a phone held upright shows the game turned sideways. Gas, Brake, Nitro and Drift sit under the right thumb. Steering for the left thumb is picked under Controls (or Pause → Steering & controls): Arrows, Steering wheel, or Tilt (gyro), with a sensitivity slider. Tilt needs the game opened over https:// (for example the Vercel link); iPhone asks for permission once. Phones start on Low graphics; the choice is remembered. The controls are see-through 3D parts (pedals, Nitro button, handbrake lever, steering wheel) that move on springs. The steering wheel's hub is the horn; with Arrows or Tilt there is a Horn key. Lights switches the headlights. On a keyboard: N horn, L lights.
 
+## Settings in a race
+The ⚙ button (top of the screen, or Esc / gamepad Start) pauses the race and opens Settings: graphics (Auto, Low, Medium, High), motion blur, FPS meter, headlights, camera, weather, time of day, sound and, on phones, steering style and sensitivity. Resume, Restart or go to the Home screen from there.
+
+## Performance
+Graphics start on Auto: the game measures its own frame time and lowers or raises the render resolution, and at the ends the graphics tier, to hold 60 fps. Shaders for every light set (headlights, tunnel lamps, night street lamps) are compiled while the menu is up, so lights switching on mid-race do not freeze the game. After a hitch the physics catches up at most four steps. Pause → FPS shows frames per second, the current tier and render scale.
+
+## Physics
+The car has a real drivetrain: a torque curve (420 Nm at 4,800 rpm, about 265 kW at 7,000 rpm, redline 7,400), a six-speed gearbox with a short torque cut on each shift, a final drive and rear-wheel drive limited by tyre grip. There is no speed governor: top speed comes from engine power against aero drag and tyre rolling resistance, and nitro adds 45% torque. 0–100 km/h takes about 4.6 s. Stability control, ABS and traction control are the assists toggled with H.
+
 ## Motion blur
 Real camera and object motion blur (1/80 s shutter) is on at every quality level; it can be turned off in the Pause menu.
 

@@ -334,7 +334,7 @@ class Climate {
     this.mirror.material.uniforms.timeSec.value=this.clock;this.mirror.material.uniforms.rainfall.value=this.tunnel?0:this.rain;
     g.asphalt.material.userData.water.value=g.district.road.userData.water.value=this.wet;
     g.district.road.color.setScalar(.95-.34*this.wet);
-    g.sky.material.uniforms.samples.value=[0,7,12][g.quality];
+    g.sky.material.uniforms.samples.value=[0,6,9][g.quality];
     for(const m of g.windows)m.emissiveIntensity=g.night?1.58:.36;
     const target=this.mirror.getRenderTarget(),res=g.quality===2?1024:640;
     const ratio=clamp(view.w/view.h,.5,2.3);

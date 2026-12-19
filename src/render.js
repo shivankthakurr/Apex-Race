@@ -104,12 +104,13 @@ class MotionBlurPass extends ShaderPass {
 function graphics(g) {
   const r = (g.renderer = new T.WebGLRenderer({
     canvas: $("world"),
-    antialias: true,
+    antialias: false, // the composer's render targets carry the MSAA
     powerPreference: "high-performance",
   }));
   r.toneMapping = T.ACESFilmicToneMapping;
   r.outputColorSpace = T.SRGBColorSpace;
   r.shadowMap.type = T.PCFSoftShadowMap;
+  g.auto = new AutoQuality(g);
   g.camera = new T.PerspectiveCamera(60, 1, 0.055, 5100);
   g.scene = new T.Scene();
   const composer = (g.composer = new EffectComposer(r));
@@ -148,46 +149,174 @@ function graphics(g) {
   );
   composer.addPass(new OutputPass());
 }
+// Render scale per tier, in CSS pixels (capped by the screen's own pixel density).
+const BASE = [0.78, 1, 1.4];
+// Applies a graphics tier (0 Low, 1 Medium, 2 High). In Auto the tier comes from the frame-time controller.
 function size(g) {
-  const w = view.w,
-    h = view.h,
-    q = $("quality").selectedIndex,
+  const q = (g.qualityMode = $("quality").selectedIndex),
     r = g.renderer;
   $("qualityText").textContent = $("quality").value;
-  g.quality = q;
   try {
-    localStorage.setItem("apex.quality", String(q));
+    localStorage.setItem("apex.quality2", String(q));
   } catch {}
-  const scale = Math.min([0.78, 1, 1.55][q], devicePixelRatio);
-  r.setPixelRatio(scale);
-  r.setSize(w, h, false);
-  g.composer.setPixelRatio(scale);
-  g.composer.setSize(w, h);
+  const tier = q === 3 ? g.auto.tier : q;
+  if (q !== 3) g.auto.scale = 1;
+  const changed = g.quality !== tier;
+  g.quality = tier;
   for (const target of [g.composer.renderTarget1, g.composer.renderTarget2]) {
-    target.samples = q === 2 ? 4 : q === 1 ? 2 : 0;
+    target.samples = tier === 0 ? 0 : 2;
     target.dispose();
   }
-  g.bloom.enabled = q > 0;
-  const taps = [5, 8, 12][q];
+  g.bloom.enabled = tier > 0;
+  const taps = [5, 8, 12][tier];
   if (g.motion.material.defines.SAMPLES !== taps) {
     g.motion.material.defines.SAMPLES = taps;
     g.motion.material.needsUpdate = true;
   }
-  g.bloom.setSize(
-    Math.floor(w * scale * (q === 1 ? 0.5 : 0.75)),
-    Math.floor(h * scale * (q === 1 ? 0.5 : 0.75)),
-  );
-  r.shadowMap.enabled = q > 0;
+  r.shadowMap.enabled = tier > 0;
   const s = g.sun.shadow;
-  s.mapSize.setScalar([512, 1024, 2048][q]);
+  s.mapSize.setScalar([512, 1024, 2048][tier]);
   if (s.map) {
     s.map.dispose();
     s.map = null;
   }
+  resolution(g);
+  if (changed && g.warmed) warm(g);
+}
+// Only the resolution: cheap enough for the Auto controller to call during a race.
+function resolution(g) {
+  const w = view.w,
+    h = view.h,
+    r = g.renderer,
+    tier = g.quality;
+  const scale = Math.min(BASE[tier] * g.auto.scale, devicePixelRatio, view.touch ? 1.6 : 2);
+  g.renderScale = scale;
+  r.setPixelRatio(scale);
+  r.setSize(w, h, false);
+  g.composer.setPixelRatio(scale);
+  g.composer.setSize(w, h);
+  g.bloom.setSize(Math.floor(w * scale * 0.5), Math.floor(h * scale * 0.5));
   g.camera.aspect = w / h;
   g.camera.updateProjectionMatrix();
   $("fx").width = w;
   $("fx").height = h;
+}
+// Auto graphics: like console games, the game watches its own frame time and trades resolution (and,
+// at the ends, the graphics tier) to hold 60 fps. It decides only from race frames, skips windows with a
+// one-off hitch, and when the GPU timer is available it raises quality only if there is real headroom.
+class AutoQuality {
+  constructor(g) {
+    this.g = g;
+    this.tier = view.touch ? 0 : 1;
+    this.scale = 1;
+    this.ceil = 1;
+    this.frames = [];
+    this.clock = 0;
+    this.good = 0;
+    this.gpuMs = [];
+    this.queries = [];
+    const gl = g.renderer.getContext();
+    this.gl = gl;
+    this.ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  }
+  // GPU time of one composer frame, read back a few frames later without stalling.
+  begin() {
+    if (!this.ext || this.queries.length > 3) return;
+    const q = this.gl.createQuery();
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
+    this.open = q;
+  }
+  end() {
+    if (!this.ext) return;
+    if (this.open) {
+      this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+      this.queries.push(this.open);
+      this.open = null;
+    }
+    const gl = this.gl;
+    while (this.queries.length && gl.getQueryParameter(this.queries[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = this.queries.shift();
+      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT)) this.gpuMs.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+      gl.deleteQuery(q);
+    }
+  }
+  update(real) {
+    const g = this.g;
+    if (!["race", "count"].includes(g.state) || document.hidden) {
+      this.frames.length = 0;
+      this.clock = 0;
+      return;
+    }
+    this.frames.push(real);
+    this.clock += real;
+    if (this.clock < 1.5) return;
+    const f = this.frames.slice().sort((a, b) => a - b),
+      spike = f[f.length - 1] > 0.25,
+      keep = f.slice(0, Math.max(1, Math.floor(f.length * 0.9))),
+      mean = keep.reduce((a, b) => a + b, 0) / keep.length,
+      gpu = this.gpuMs.length ? this.gpuMs.sort((a, b) => a - b)[this.gpuMs.length >> 1] : null;
+    this.fps = 1 / mean;
+    this.frames.length = 0;
+    this.gpuMs.length = 0;
+    this.clock = 0;
+    this.ceil = Math.min(1, this.ceil + 0.01); // a cap set by an old slowdown slowly lifts again
+    if (spike || g.qualityMode !== 3) return;
+    let tier = this.tier,
+      scale = this.scale;
+    if (mean > 1 / 50 || (gpu !== null && gpu > 15)) {
+      this.good = 0;
+      this.ceil = scale;
+      if (scale > 0.6) scale = Math.max(0.6, scale * 0.86);
+      else if (tier > 0) {
+        tier--;
+        scale = 0.85;
+      }
+    } else if (mean < 1 / 57 && ++this.good >= 3) {
+      this.good = 0;
+      const room = gpu === null ? true : gpu < 9;
+      if (room && scale < Math.min(1, this.ceil) - 0.02) scale = Math.min(1, this.ceil, scale * 1.08);
+      else if (room && scale >= 0.98 && tier < 2 && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
+        tier++;
+        scale = 0.85;
+        this.ceil = 1;
+      }
+    }
+    if (tier !== this.tier) {
+      this.tier = tier;
+      this.scale = scale;
+      size(g);
+    } else if (Math.abs(scale - this.scale) > 0.005) {
+      this.scale = scale;
+      resolution(g);
+    }
+  }
+}
+// Shaders are compiled while the menu is up, for every light set the race can show (headlights, tunnel
+// lamps, night street lamps), so a light switching on mid-race finds its shader ready instead of freezing.
+async function warm(g) {
+  g.warmed = true;
+  const r = g.renderer;
+  if (!r.compileAsync) return;
+  const heads = g.cars.flatMap((c) => c.model.heads),
+    mine = g.player.model.heads,
+    lamps = g.lights || [];
+  const all = [...heads, ...lamps];
+  // Lights count only if they and every parent are visible (cars are hidden on the menu).
+  const chain = new Set();
+  for (const l of all) for (let o = l.parent; o; o = o.parent) chain.add(o);
+  const sets = [[], mine, heads, lamps, [...mine, ...lamps], [...heads, ...lamps]];
+  for (const on of sets) {
+    const lightsBefore = all.map((l) => l.visible),
+      chainBefore = [...chain].map((o) => o.visible);
+    chain.forEach((o) => (o.visible = true));
+    for (const l of all) l.visible = on.includes(l);
+    const job = r.compileAsync(g.scene, g.camera);
+    all.forEach((l, i) => (l.visible = lightsBefore[i]));
+    [...chain].forEach((o, i) => (o.visible = chainBefore[i]));
+    try {
+      await job;
+    } catch {}
+  }
 }
 function sunFollow(g, p) {
   g.sun.position.copy(p).addScaledVector(g.sunDir, 86);
@@ -213,4 +342,4 @@ function showcase(g) {
   sunFollow(g, r.position);
 }
 
-export { graphics, size, sunFollow, showcase };
+export { graphics, size, resolution, warm, sunFollow, showcase };
