@@ -88,7 +88,7 @@ export function carFinish(g){
    if(useLocal&&!env){
      const rt=new T.WebGLCubeRenderTarget(128,{type:T.HalfFloatType});
      const cam=new T.CubeCamera(.45,4500,rt);
-     const excluded=[...g.cars.flatMap(v=>[v.model.root,v.model.shadow]),g.climate.mirror,g.climate.drops,...g.particles.batches,...(g.pickups?[g.pickups.cans,g.pickups.rings]:[])];
+     const excluded=[...g.cars.flatMap(v=>[v.model.root,v.model.shadow]),g.climate.mirror,g.climate.drops,...g.particles.batches,...(g.pickups?g.pickups.glows:[])];
      const visible=excluded.map(o=>o.visible),auto=g.renderer.shadowMap.autoUpdate,shadows=g.renderer.shadowMap.enabled;
      excluded.forEach(o=>o.visible=false);g.renderer.shadowMap.autoUpdate=false;g.renderer.shadowMap.enabled=false;
      cam.position.set(district?36:-2,1.21,district?52:22);
