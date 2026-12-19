@@ -4,6 +4,7 @@ import { V, Q, PI, dt, clamp, mix, range, up, forward, view, measure, landscapeL
 import { Car, Track, worldForRace } from "./physics.js";
 import { landscape, setupSky, lighting } from "./scene.js";
 import { Pacing } from "./pacing.js";
+import { Pickups } from "./pickups.js";
 import { graphics, size, warm, sunFollow, showcase } from "./render.js";
 import { Coupe, Cockpit } from "./car.js";
 import { loadDome, Climate, landmarks } from "./climate.js";
@@ -48,6 +49,7 @@ class Game {
     this.replay = new CrashReplay(this);
     this.audio = new AudioEngine(audio);
     this.hud = new HUD(this);
+    this.pickups = new Pickups(this);
     this.touch = new TouchControls(this);
     this.touchSteer = 0;
     try {
@@ -109,6 +111,7 @@ class Game {
     this.state = "count";
     this.reset();
     this.count = this.free ? 0.55 : 3;
+    this.pickups.reset();
     this.touch.begin();
     this.pads.needLayout = true;
     this.cameraMode = 0;
@@ -298,13 +301,18 @@ class Game {
   }
   controls() {
     const k = (a, b) => +(this.keys.has(a) || this.keys.has(b)),
-      p = this.pad;
+      p = this.pad,
+      surge = this.player.surge > 0; // a nitro can just picked up boosts the car by itself
     return {
-      gas: k("KeyW", "ArrowUp") || p.gas || 0,
+      // Nitro is full throttle plus boost, so the Nitro button works on its own (a thumb can't hold Gas too).
+      gas: k("KeyW", "ArrowUp") || k("ShiftLeft", "ShiftRight") || surge || p.gas || p.nitro || 0,
       brake: k("KeyS", "ArrowDown") || p.brake || 0,
-      steer: (k("KeyA", "ArrowLeft") - k("KeyD", "ArrowRight")) * this.touch.arrowGain() || this.touchSteer || p.steer || 0,
+      // On a phone with arrow buttons the eased value from touch.js steers; keyboards stay instant.
+      steer: (view.touch && this.touch.mode === "arrows"
+        ? this.touchSteer
+        : k("KeyA", "ArrowLeft") - k("KeyD", "ArrowRight") || this.touchSteer) || p.steer || 0,
       hand: k("Space") || p.hand,
-      nitro: k("ShiftLeft", "ShiftRight") || p.nitro,
+      nitro: k("ShiftLeft", "ShiftRight") || surge || p.nitro,
     };
   }
   order() {
@@ -443,6 +451,7 @@ class Game {
       if (this.state === "race" || this.state === "count") this.hud.update(real);
     }
     this.climate.update(real);
+    this.pickups.update(real);
     this.greenery.update();this.reflectionProbe();
     const cockpit = this.cameraMode === 1 && ["race", "count", "pause"].includes(this.state);
     const hidden = [];

@@ -250,11 +250,11 @@ class HUD {
     if (touch) {
       body += row("Steering", group("setSteer", ["Arrows", "Wheel", "Tilt"], steerModes.indexOf(g.touch.mode)));
       body +=
-        '<label class="setRow"><span>' +
-        (g.touch.mode === "arrows" ? "Strength" : "Sensitivity") +
-        '</span><input type="range" min="1" max="10" step="1" id="sense" value="' +
+        '<label class="setRow"><span>Steer sensitivity <b id="senseVal">' +
         g.touch.sense +
-        '"></label>';
+        '</b></span><input type="range" min="1" max="10" step="1" id="sense" value="' +
+        g.touch.sense +
+        '"></label><p class="tip">1 = gentle, slow turn-in · 10 = sharp, instant</p>';
       const problem = g.touch.mode === "tilt" && g.touch.tiltProblem();
       if (problem) body += '<p class="tip">' + problem + "</p>";
     }
@@ -310,6 +310,7 @@ class HUD {
       if (sense)
         sense.oninput = () => {
           g.touch.sense = Number(sense.value);
+          if ($("senseVal")) $("senseVal").textContent = sense.value;
           g.touch.save();
         };
     }

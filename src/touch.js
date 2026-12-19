@@ -27,6 +27,7 @@ class TouchControls {
     this.tiltRaw = null;
     this.tiltSmooth = 0;
     this.center = 0;
+    this.arrow = 0; // arrow steering, eased in while held
     let saved = {};
     try {
       saved = JSON.parse(localStorage.getItem("apex.touch")) || {};
@@ -109,9 +110,18 @@ class TouchControls {
     a = ((a % 360) + 360) % 360;
     return a === 270 ? 1 : -1;
   }
-  // Steering strength for the arrow buttons (the same 1-10 slider): 5 is the car's normal lock.
-  arrowGain() {
-    return view.touch && this.mode === "arrows" ? 0.6 + this.sense * 0.08 : 1;
+  // Arrows: holding ◀ or ▶ turns the wheel in gradually instead of snapping to full lock, like mobile racing
+  // games. The 1-10 sensitivity sets both how far it turns and how fast: 1 = gentle (40% lock, slow),
+  // 5 = the car's normal feel, 10 = sharp (full lock almost at once). Letting go returns it quickly.
+  arrowSteer(dt) {
+    const keys = this.g.keys,
+      want = +(keys.has("KeyA") || keys.has("ArrowLeft")) - +(keys.has("KeyD") || keys.has("ArrowRight")),
+      goal = want * (0.33 + this.sense * 0.067),
+      rate = 0.7 + this.sense * 0.45,
+      back = goal === 0 || Math.sign(goal) !== Math.sign(this.arrow),
+      step = (back ? rate * 2.5 : rate) * dt;
+    this.arrow += clamp(goal - this.arrow, -step, step);
+    return this.arrow;
   }
   tiltLimit() {
     return Math.sin(((44 - this.sense * 3.2) * PI) / 180); // sensitivity 1 → 41°, 10 → 12° for full lock
@@ -138,13 +148,14 @@ class TouchControls {
     } catch {}
   }
   begin() {
-    this.angle = this.spin = this.finger = this.steer = this.tiltSmooth = 0;
+    this.angle = this.spin = this.finger = this.steer = this.tiltSmooth = this.arrow = 0;
     if (this.mode === "tilt") this.recenter(false);
   }
   update(real) {
     if (!view.touch) return 0;
     let target = 0;
-    if (this.mode === "wheel") {
+    if (this.mode === "arrows") target = this.arrowSteer(Math.min(real, 1 / 20));
+    else if (this.mode === "wheel") {
       // The wheel is a mass on a spring: stiff behind the finger, and when let go it self-centres with a
       // small overshoot, like a real car's wheel.
       const k = this.held ? 1100 : 190,
@@ -178,7 +189,7 @@ class TouchControls {
           "Hold the phone like a steering wheel and tip it left or right. Tap Center on the race screen if the car pulls to one side."
         : this.mode === "wheel"
           ? "Put your left thumb on the wheel and turn it. Let go and it returns to the middle."
-          : "Hold ◀ or ▶ with your left thumb.";
+          : "Hold ◀ or ▶ with your left thumb: the longer you hold, the more the car turns.";
     return (
       '<div class="steerPick">' +
       MODES.map(
@@ -192,11 +203,12 @@ class TouchControls {
           "</button>",
       ).join("") +
       "</div>" +
-      '<label class="entry">' +
-      (this.mode === "arrows" ? "Steering strength" : "Sensitivity") +
-      '<input type="range" min="1" max="10" step="1" id="sense" value="' +
+      '<label class="entry">Steering sensitivity <b id="senseVal">' +
+      this.sense +
+      '</b><input type="range" min="1" max="10" step="1" id="sense" value="' +
       this.sense +
       '"></label>' +
+      '<p class="tip">1 = gentle, slow turn-in · 10 = sharp, instant</p>' +
       '<p class="tip">' +
       tip +
       "</p>" +
@@ -216,6 +228,7 @@ class TouchControls {
     if (s)
       s.oninput = () => {
         this.sense = Number(s.value);
+        if ($("senseVal")) $("senseVal").textContent = s.value;
         this.save();
       };
   }

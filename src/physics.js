@@ -87,7 +87,7 @@ class Track {
         angle,
       );
       ramp.ramp = true;
-      this.ramps.push({ s, p, yaw: a.yaw, angle, len, h, ramp });
+      this.ramps.push({ s, side, p, yaw: a.yaw, angle, len, h, ramp });
     }
     for (let i = 0; i < 24; i++) {
       const a = this.at((i * this.len) / 24 + 28),

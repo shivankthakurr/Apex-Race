@@ -152,6 +152,12 @@ class AudioEngine {
       burst(700, 1.96, 3.4, 0, false, 48);
       burst(123, 1.78, 3, 0.09);
     }
+    if (k === "pickup") {
+      // rising two-note chime over a whoosh
+      burst(880, 0.16, 0.5, 0, true, 1320);
+      burst(1320, 0.26, 0.42, 0.07, true, 2640);
+      burst(1800, 0.42, 0.9, 0, false, 7000);
+    }
     if (k === "go" || k === "tick") burst(k === "go" ? 1050 : 555, k === "go" ? 0.65 : 0.29, 0.43, 0, true);
   }
 }
