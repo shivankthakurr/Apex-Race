@@ -150,7 +150,7 @@ function graphics(g) {
   composer.addPass(new OutputPass());
 }
 // Render scale per tier, in CSS pixels (capped by the screen's own pixel density).
-const BASE = [0.78, 1, 1.4];
+const BASE = [0.78, 1, 1.25];
 // Applies a graphics tier (0 Low, 1 Medium, 2 High). In Auto the tier comes from the frame-time controller.
 function size(g) {
   const q = (g.qualityMode = $("quality").selectedIndex),
@@ -175,7 +175,7 @@ function size(g) {
   }
   r.shadowMap.enabled = tier > 0;
   const s = g.sun.shadow;
-  s.mapSize.setScalar([512, 1024, 2048][tier]);
+  s.mapSize.setScalar([512, 1024, view.touch ? 1024 : 2048][tier]);
   if (s.map) {
     s.map.dispose();
     s.map = null;
@@ -189,7 +189,10 @@ function resolution(g) {
     h = view.h,
     r = g.renderer,
     tier = g.quality;
-  const scale = Math.min(BASE[tier] * g.auto.scale, devicePixelRatio, view.touch ? 1.6 : 2);
+  // Phones already have ~3x pixel density: High there means better effects, not more pixels.
+  const base = view.touch ? Math.min(BASE[tier], 1) : BASE[tier];
+  // The dynamic factor works on the pixels actually drawn, so every step down really lightens the load.
+  const scale = Math.min(base, devicePixelRatio, view.touch ? 1.6 : 2) * g.auto.scale;
   g.renderScale = scale;
   r.setPixelRatio(scale);
   r.setSize(w, h, false);
@@ -201,8 +204,8 @@ function resolution(g) {
   $("fx").width = w;
   $("fx").height = h;
 }
-// Auto graphics: like console games, the game watches its own frame time and trades resolution (and,
-// at the ends, the graphics tier) to hold 60 fps. It decides only from race frames, skips windows with a
+// Dynamic resolution, like console games: on every quality the game watches its own frame time and trades
+// resolution to hold 60 fps; in Auto it also moves the graphics tier at the ends. It decides only from race frames, skips windows with a
 // one-off hitch, and when the GPU timer is available it raises quality only if there is real headroom.
 class AutoQuality {
   constructor(g) {
@@ -260,14 +263,15 @@ class AutoQuality {
     this.gpuMs.length = 0;
     this.clock = 0;
     this.ceil = Math.min(1, this.ceil + 0.01); // a cap set by an old slowdown slowly lifts again
-    if (spike || g.qualityMode !== 3) return;
+    if (spike) return;
+    const auto = g.qualityMode === 3; // Low / Medium / High keep their effects and only trade resolution
     let tier = this.tier,
       scale = this.scale;
     if (mean > 1 / 50 || (gpu !== null && gpu > 15)) {
       this.good = 0;
       this.ceil = scale;
       if (scale > 0.6) scale = Math.max(0.6, scale * 0.86);
-      else if (tier > 0) {
+      else if (auto && tier > 0) {
         tier--;
         scale = 0.85;
       }
@@ -275,7 +279,7 @@ class AutoQuality {
       this.good = 0;
       const room = gpu === null ? true : gpu < 9;
       if (room && scale < Math.min(1, this.ceil) - 0.02) scale = Math.min(1, this.ceil, scale * 1.08);
-      else if (room && scale >= 0.98 && tier < (view.touch ? 1 : 2) && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
+      else if (auto && room && scale >= 0.98 && tier < (view.touch ? 1 : 2) && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
         tier++;
         scale = 0.85;
         this.ceil = 1;
