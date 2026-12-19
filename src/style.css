@@ -1,0 +1,1111 @@
+:root {
+  /* 1% of the game's viewport; src/common.js sets them in px and swaps them when a phone is held upright. */
+  --vw: 1vw;
+  --vh: 1vh;
+  --acid: #d4ff35;
+  --white: #fafafa;
+  --edge: clamp(24px, calc(5 * var(--vw)), 96px);
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #0b0d14;
+  color: var(--white);
+  font:
+    500 16px Arial,
+    Helvetica,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+/* Phone held upright: the whole game turns 90° so it always plays in landscape.
+   A transformed body is the containing block for its fixed layers, so they turn with it. */
+html.turned,
+html.turned body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+html.turned body {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: calc(100 * var(--vw));
+  height: calc(100 * var(--vh));
+  transform-origin: 0 0;
+  transform: translateX(calc(100 * var(--vh))) rotate(90deg);
+}
+canvas#world,
+#fx,
+.layer,
+#hit {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+canvas#world {
+  z-index: -2;
+}
+#fx,
+#hit {
+  pointer-events: none;
+}
+#fx {
+  z-index: -1;
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  display: block;
+  flex: none;
+}
+button,
+select {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  border: none;
+  background: none;
+  touch-action: manipulation;
+}
+button {
+  transition:
+    background 0.15s,
+    transform 0.15s,
+    color 0.15s;
+}
+button:hover {
+  background: #ffffff28;
+}
+button:active {
+  transform: scale(0.97);
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: 4px;
+}
+#home {
+  background:
+    linear-gradient(90deg, rgba(6, 8, 14, 0.9), rgba(7, 9, 16, 0.61) 24%, transparent 59%),
+    linear-gradient(0deg, rgba(5, 7, 12, 0.89), transparent 26%, transparent 75%, rgba(5, 6, 12, 0.32));
+  display: flex;
+  align-items: center;
+  padding: 0 var(--edge);
+}
+.row,
+.chip,
+.brand,
+.action,
+.tag,
+footer,
+header,
+.key {
+  display: flex;
+  align-items: center;
+}
+header,
+footer {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  justify-content: space-between;
+}
+header {
+  top: 5%;
+}
+.brand {
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 1000;
+  letter-spacing: 2.5px;
+  font-style: italic;
+}
+.brand svg {
+  width: 51px;
+  color: var(--acid);
+}
+.row {
+  gap: 10px;
+}
+.chip {
+  position: relative;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #ffffff36;
+  border-radius: 7px;
+  background: #10121894;
+  backdrop-filter: blur(10px);
+  font-size: 14px;
+  font-weight: bold;
+  padding: 0 16px;
+  height: 44px;
+}
+.chip svg {
+  width: 18px;
+  height: 18px;
+}
+.chip.icon {
+  padding: 0;
+  width: 44px;
+}
+.chip select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.chip option {
+  background: #15151a;
+}
+.chip:focus-within {
+  border-color: var(--acid);
+}
+.chip:hover {
+  background: #24262cda;
+}
+.copy {
+  width: min(calc(38 * var(--vw)), calc(67 * var(--vh)), 680px);
+  margin-left: calc(1 * var(--vw));
+  margin-top: calc(1 * var(--vh));
+}
+#title {
+  width: 100%;
+  filter: drop-shadow(0 7px 18px #06071255);
+  overflow: visible;
+}
+.meta {
+  gap: clamp(11px, calc(1.24 * var(--vw)), 22px);
+  margin: clamp(19px, calc(3.6 * var(--vh)), 44px) 0 clamp(26px, calc(5 * var(--vh)), 62px) calc(0.26 * var(--vw));
+  font-size: clamp(14px, calc(1.22 * var(--vw)), 22px);
+  white-space: nowrap;
+  font-weight: 600;
+}
+.meta .row {
+  gap: 8px;
+}
+.meta svg {
+  width: 1.19em;
+  height: 1.19em;
+  color: var(--acid);
+}
+.meta i {
+  display: block;
+  height: 0.95em;
+  border-left: 1px solid #ffffff58;
+}
+.action {
+  background: var(--acid);
+  color: #101409;
+  font-size: clamp(18px, calc(1.55 * var(--vw)), 28px);
+  font-style: italic;
+  text-transform: uppercase;
+  font-weight: 1000;
+  letter-spacing: 0.025em;
+  padding: 0 8%;
+  justify-content: space-between;
+  width: 78%;
+  height: clamp(58px, calc(8.7 * var(--vh)), 90px);
+  clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%);
+  margin-left: calc(-0.1 * var(--vw));
+}
+.action svg {
+  width: 1.45em;
+}
+.action:hover {
+  background: #e1ff72;
+  transform: translateX(5px);
+}
+.action:disabled {
+  background: #c1c8ad;
+  cursor: progress;
+}
+footer {
+  bottom: 4.7%;
+  border-top: 1px solid #ffffff30;
+  padding-top: clamp(15px, calc(2.7 * var(--vh)), 30px);
+}
+.shortcuts {
+  gap: clamp(17px, calc(2.6 * var(--vw)), 60px);
+}
+.key {
+  gap: 6px;
+  font-size: clamp(12px, calc(1.01 * var(--vw)), 17px);
+  color: #eff0f4;
+  font-weight: 600;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2em;
+  height: 2em;
+  border-radius: 4px;
+  background: #ffffff0e;
+  border: 1px solid #ffffff6b;
+  font: 700 0.9em Arial;
+  padding: 0 0.48em;
+  color: white;
+}
+.key kbd:last-of-type {
+  margin-right: 4px;
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #fff;
+  font-weight: bold;
+  padding: 9px 0;
+}
+.link:hover {
+  background: none;
+  color: var(--acid);
+}
+#hit {
+  box-shadow: inset 0 0 calc(14 * var(--vw)) calc(2 * var(--vw)) #f10b00;
+  opacity: 0;
+}
+#hud {
+  pointer-events: none;
+  background: linear-gradient(#05060b66, transparent 20%, transparent 80%, #08090d52);
+}
+.data {
+  position: absolute;
+  top: 4%;
+  left: 3%;
+  display: flex;
+  gap: 25px;
+  text-shadow: 1px 2px 6px #000;
+}
+.tag {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--acid);
+  gap: 8px;
+}
+.stat {
+  font-size: 36px;
+  font-weight: 1000;
+  font-style: italic;
+}
+.stat small {
+  font-size: 21px;
+  color: #ddd;
+}
+.times {
+  position: absolute;
+  right: 3%;
+  top: 4%;
+  text-align: right;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  text-shadow: 0 2px 5px #000;
+}
+.times span {
+  display: inline-block;
+  width: 95px;
+}
+.times b {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--acid);
+}
+#map {
+  position: absolute;
+  bottom: 3%;
+  left: 3%;
+  width: clamp(114px, calc(16 * var(--vw)), 240px);
+  height: auto;
+  filter: drop-shadow(1px 2px 4px #050609);
+}
+#meters {
+  position: absolute;
+  bottom: 4.5%;
+  right: 3%;
+  width: clamp(210px, calc(20 * var(--vw)), 350px);
+  text-shadow: 0 2px 7px #000;
+}
+.speed {
+  font-style: italic;
+  font-weight: 1000;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 10px;
+}
+#speed {
+  font-size: clamp(62px, calc(6.2 * var(--vw)), 112px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#gear {
+  font-size: 27px;
+  padding: 2px 12px;
+  background: var(--acid);
+  color: #14181a;
+  transform: skewX(-9deg);
+  text-shadow: none;
+}
+.bar {
+  height: 6px;
+  background: #ffffff38;
+  transform: skewX(-15deg);
+  margin-top: 6px;
+}
+.bar div {
+  height: 100%;
+  background: var(--acid);
+  transform-origin: left;
+}
+.rev {
+  height: 12px;
+  mask: repeating-linear-gradient(to right, #000 0 3%, transparent 3% 4%);
+  margin-bottom: 14px;
+}
+.labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 10px;
+}
+#nitro {
+  background: #55e6ff;
+}
+#damage {
+  background: #ff613c;
+}
+#count,
+#notice,
+#replaying {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(82px, calc(12 * var(--vw)), 175px);
+  font-weight: 1000;
+  font-style: italic;
+  color: var(--acid);
+  text-shadow: 0 4px 24px #0008;
+}
+#notice,
+#replaying {
+  top: 15%;
+  font-size: 15px;
+  text-align: center;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  background: #0a0c12cb;
+  padding: 10px 19px;
+  white-space: nowrap;
+}
+#notice:empty,
+#count:empty {
+  display: none;
+}
+#overlay {
+  display: grid;
+  place-items: center;
+  background: #070912a8;
+  backdrop-filter: blur(9px);
+  z-index: 5;
+}
+.card {
+  width: min(calc(92 * var(--vw)), 485px);
+  max-height: calc(94 * var(--vh));
+  overflow: auto;
+  touch-action: pan-y;
+  border: 1px solid #ffffff2b;
+  background: linear-gradient(125deg, #252831f5, #0c0e16fa);
+  padding: 32px;
+  border-radius: 15px;
+  box-shadow: 0 26px 90px #0006;
+}
+h2 {
+  font-size: clamp(30px, calc(4 * var(--vw)), 47px);
+  font-style: italic;
+  font-weight: 1000;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  margin: 9px 0 20px;
+}
+.card .action {
+  margin-top: 20px;
+  width: 100%;
+  height: 57px;
+  font-size: 18px;
+}
+.card .row {
+  justify-content: space-between;
+}
+.card p {
+  line-height: 1.45;
+  font-size: 14px;
+  color: #d9dce2;
+}
+.entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #ffffff1f;
+  padding: 9px 0;
+  font-size: 14px;
+  font-weight: bold;
+}
+.entry span {
+  color: #b4baca;
+}
+#touch {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.pad {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+#touch button {
+  border: 1px solid #fff6;
+  background: #0a0c15a8;
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 0;
+  width: clamp(55px, calc(9 * var(--vw)), 88px);
+  height: clamp(56px, calc(10 * var(--vw)), 92px);
+  border-radius: 16px;
+}
+#touch .on,
+#touch button:active {
+  background: var(--acid);
+  color: #10131a;
+}
+#touch .util {
+  height: 40px;
+  width: 44px;
+  border-radius: 8px;
+}
+/* was @media (pointer: coarse), (max-width: 760px) */
+:where(html.touch, html.w760) #touch {
+  display: block;
+}
+:where(html.touch, html.w760) .shortcuts {
+  display: none;
+}
+:where(html.touch, html.w760) footer {
+  justify-content: flex-end;
+}
+:where(html.touch, html.w760) #map {
+  width: 114px;
+  bottom: 118px;
+}
+:where(html.touch, html.w760) #meters {
+  bottom: 124px;
+  width: 168px;
+}
+:where(html.touch, html.w760) #speed {
+  font-size: 47px;
+}
+:where(html.touch, html.w760) .stat {
+  font-size: 26px;
+}
+:where(html.touch, html.w760) .times {
+  font-size: 15px;
+}
+:where(html.touch, html.w760) .times span {
+  width: 73px;
+}
+:where(html.touch, html.w760) .brand {
+  font-size: 12px;
+  gap: 9px;
+}
+:where(html.touch, html.w760) .brand svg {
+  width: 37px;
+}
+:where(html.touch, html.w760) .chip {
+  font-size: 12px;
+  padding: 0 10px;
+  gap: 6px;
+  height: 37px;
+}
+:where(html.touch, html.w760) .chip.icon {
+  width: 37px;
+}
+
+/* was @media (max-aspect-ratio: 1/1) */
+:where(html.portrait) .copy {
+  width: min(calc(76 * var(--vw)), calc(46 * var(--vh)));
+  position: absolute;
+  top: 14%;
+  margin: 0;
+}
+:where(html.portrait) .meta {
+  font-size: clamp(11px, calc(3.55 * var(--vw)), 14px);
+  margin: 17px 0 20px;
+  gap: 10px;
+}
+:where(html.portrait) .action {
+  height: 54px;
+}
+:where(html.portrait) #home {
+  background: linear-gradient(160deg, #070914b8, transparent 68%, #06070fa8);
+}
+:where(html.portrait) .brand span,
+:where(html.portrait) .dayword,
+:where(html.portrait) .shortcuts {
+  display: none;
+}
+:where(html.portrait) footer {
+  justify-content: flex-end;
+  bottom: 3%;
+}
+:where(html.portrait) #touch button {
+  width: calc(14 * var(--vw));
+}
+:where(html.portrait) #touch .pad:last-child {
+  top: 11% !important;
+}
+:where(html.portrait) #touch .util {
+  height: 35px;
+  width: 40px;
+}
+:where(html.portrait) .data {
+  gap: 14px;
+}
+:where(html.portrait) #notice {
+  top: 19%;
+  font-size: 12px;
+}
+
+/* was @media (max-height: 560px) */
+:where(html.h560) .copy {
+  width: min(calc(39 * var(--vw)), calc(66 * var(--vh)));
+}
+:where(html.h560) .meta {
+  font-size: 12px;
+  margin: 13px 0 17px;
+  gap: 8px;
+}
+:where(html.h560) .action {
+  height: 43px;
+  font-size: 15px;
+}
+:where(html.h560) footer {
+  border: none;
+  padding: 0;
+  bottom: 2%;
+  justify-content: flex-end;
+}
+:where(html.h560) .shortcuts {
+  display: none;
+}
+:where(html.h560) #map {
+  width: 94px;
+  bottom: 93px;
+}
+:where(html.h560) #meters {
+  bottom: 99px;
+  width: 145px;
+}
+:where(html.h560) .rev {
+  margin-bottom: 3px;
+  height: 7px;
+}
+:where(html.h560) .labels {
+  margin-top: 4px;
+  font-size: 9px;
+}
+:where(html.h560) #notice {
+  top: 23%;
+  font-size: 11px;
+}
+:where(html.h560) .speed {
+  gap: 6px;
+}
+:where(html.h560) #speed {
+  font-size: 40px;
+}
+:where(html.h560) #gear {
+  font-size: 19px;
+}
+
+
+.copy {
+  width: min(calc(36 * var(--vw)), calc(60 * var(--vh)), 649px);
+}
+.meta {
+  margin: calc(3.1 * var(--vh)) 0 calc(4.2 * var(--vh)) calc(0.26 * var(--vw));
+}
+.modes {
+  margin-top: 14px;
+  width: 78%;
+  display: flex;
+  gap: 12px;
+}
+.modes .chip {
+  flex: 1;
+  white-space: nowrap;
+  padding: 0 10px;
+  background: #0e111bc9;
+}
+.modes .chip:hover {
+  background: #252831;
+}
+#status {
+  text-align: right;
+  font: bold 11px Arial;
+  color: #ebff9b;
+  text-shadow: 0 2px 3px #000;
+  letter-spacing: 1.2px;
+}
+#tuneCar {
+  background: linear-gradient(90deg, #080b12ee 8%, #080b12ad 29%, transparent 56%);
+  display: grid;
+  align-items: center;
+}
+.garagePanel {
+  margin-left: calc(5 * var(--vw));
+  width: min(calc(30 * var(--vw)), 377px);
+  max-height: calc(95 * var(--vh));
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 6px 4px;
+}
+.garagePanel h2 {
+  margin-bottom: calc(1 * var(--vh));
+}
+.garagePanel .entry {
+  font-size: clamp(13px, calc(1.1 * var(--vw)), 17px);
+  padding: 12px 0;
+}
+.garagePanel .entry button {
+  font-weight: bold;
+  color: var(--acid);
+  padding: 6px 3px;
+}
+#swatches {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 17px 3px;
+}
+#swatches button {
+  border-radius: 50%;
+  width: 11%;
+  aspect-ratio: 1;
+  border: 2px solid #ffffff50;
+}
+#swatches button.active {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+#angle {
+  accent-color: var(--acid);
+  max-width: 55%;
+}
+#setupNote {
+  display: block;
+  color: #d1d7df;
+  margin-top: 7px;
+}
+#exitGarage {
+  height: 54px;
+  width: 100%;
+  margin-top: 16px;
+}
+#gearPad {
+  position: absolute;
+  right: 2%;
+  bottom: 31%;
+}
+/* was @media (max-width: 1000px) */
+:where(html.w1000) .modes,
+:where(html.w1000) .action {
+  width: 90%;
+}
+:where(html.w1000) .brand span {
+  display: none;
+}
+:where(html.w1000) .copy {
+  width: min(calc(39 * var(--vw)), calc(60 * var(--vh)));
+}
+
+/* was @media (max-width: 760px), (max-height: 550px) */
+:where(html.w760, html.h550) .modes {
+  gap: 6px;
+  margin-top: 9px;
+  width: 100%;
+}
+:where(html.w760, html.h550) .modes .chip {
+  height: 34px;
+  font-size: 12px;
+}
+:where(html.w760, html.h550) .meta {
+  margin: 13px 0 17px;
+}
+:where(html.w760, html.h550) .modes svg {
+  display: none;
+}
+:where(html.w760, html.h550) .garagePanel {
+  width: calc(35 * var(--vw));
+}
+:where(html.w760, html.h550) .garagePanel .entry {
+  padding: 4px;
+}
+:where(html.w760, html.h550) .chip {
+  font-size: 12px;
+  height: 37px;
+  padding: 0 10px;
+}
+
+/* was @media (max-aspect-ratio: 1/1) */
+:where(html.portrait) .copy {
+  width: min(calc(76 * var(--vw)), calc(42 * var(--vh)));
+  top: 12%;
+}
+:where(html.portrait) .action {
+  width: 100%;
+  height: 48px;
+}
+:where(html.portrait) .modes {
+  width: 100%;
+  margin-top: 8px;
+}
+:where(html.portrait) #weatherText,
+:where(html.portrait) .brand span {
+  display: none;
+}
+:where(html.portrait) #home header > .row {
+  gap: 6px;
+}
+:where(html.portrait) #tuneCar {
+  align-items: end;
+  background: linear-gradient(transparent 33%, #070911de 48%, #070912 85%);
+}
+:where(html.portrait) .garagePanel {
+  width: 90%;
+  max-height: calc(54 * var(--vh));
+  padding-bottom: 22px;
+}
+:where(html.portrait) .garagePanel h2 {
+  font-size: 27px;
+}
+:where(html.portrait) .garagePanel .entry {
+  padding: 4px;
+}
+:where(html.portrait) #swatches {
+  margin: 9px 4px;
+}
+:where(html.portrait) #swatches button {
+  max-width: 30px;
+}
+:where(html.portrait) #exitGarage {
+  height: 44px;
+}
+:where(html.portrait) #freeStats .stat {
+  font-size: 19px;
+}
+:where(html.portrait) #gearPad {
+  bottom: 10.3%;
+  right: 37%;
+}
+
+/* was @media (max-height: 550px) */
+:where(html.h550) .copy {
+  width: min(calc(39 * var(--vw)), calc(59 * var(--vh)));
+}
+:where(html.h550) #gearPad {
+  bottom: 27%;
+  right: 25%;
+}
+:where(html.h550) #home .action {
+  width: 100%;
+}
+:where(html.h550) .modes .chip {
+  padding: 0 4px;
+}
+
+/* Phone in landscape: Brake + Gas big at the thumb, N2O + Drift smaller above them, so the
+   right pad stays two buttons wide and clear of the car; meters sit above the pad. */
+:where(html.touch:not(.portrait)) #padR {
+  /* Drift lever | Nitro over Brake | tall Gas pedal */
+  display: grid;
+  grid-template-columns: var(--dw) var(--bw) var(--gw);
+  grid-template-rows: var(--nh) var(--bh);
+  grid-template-areas: "drift nitro gas" "drift brake gas";
+  gap: 8px;
+  right: max(2%, env(safe-area-inset-right)) !important;
+}
+:where(html.touch:not(.portrait)) #padR > div {
+  display: contents;
+}
+:where(html.touch:not(.portrait)) #padR button {
+  width: 100%;
+  height: 100%;
+}
+#padR [data-bind="Space"] {
+  grid-area: drift;
+}
+#padR [data-bind="ShiftLeft"] {
+  grid-area: nitro;
+}
+#padR [data-bind="KeyS"] {
+  grid-area: brake;
+}
+#padR [data-bind="KeyW"] {
+  grid-area: gas;
+}
+:where(html.touch:not(.portrait)) #padL {
+  left: max(2%, env(safe-area-inset-left)) !important;
+}
+:where(html.touch:not(.portrait)) #meters {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--nh) + 8px + var(--bh) + 14px);
+}
+:where(html.touch:not(.portrait)) #map {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--padl-h) + 14px);
+}
+/* Short landscape phones: the garage fits without scrolling. */
+:where(html.h550:not(.portrait)) .garagePanel h2 {
+  font-size: 26px;
+  margin: 2px 0 4px;
+}
+:where(html.h550:not(.portrait)) .garagePanel .entry {
+  padding: 2px 4px;
+}
+:where(html.h550:not(.portrait)) .garagePanel .entry button {
+  padding: 4px 3px;
+}
+:where(html.h550:not(.portrait)) #swatches {
+  margin: 6px 3px;
+}
+:where(html.h550:not(.portrait)) #swatches button {
+  max-width: 28px;
+}
+:where(html.h550:not(.portrait)) #setupNote {
+  margin-top: 2px;
+}
+:where(html.h550:not(.portrait)) #exitGarage {
+  height: 40px;
+  margin-top: 8px;
+}
+/* Left thumb: one of three steering styles (src/touch.js). --padl-h keeps the minimap above it. */
+:root {
+  --padl-h: clamp(56px, calc(10 * var(--vw)), 92px);
+}
+html[data-steer="wheel"] {
+  --padl-h: clamp(118px, calc(36 * var(--vh)), 190px);
+}
+html[data-steer="tilt"] {
+  --padl-h: 64px;
+}
+#padL .arrows {
+  display: flex;
+  gap: 9px;
+  align-items: flex-end;
+}
+#wheel,
+#tiltBox {
+  display: none;
+}
+#touch.m-wheel #padL .arrows,
+#touch.m-tilt #padL .arrows {
+  display: none;
+}
+#touch.m-wheel #wheel {
+  display: block;
+}
+#touch.m-tilt #tiltBox {
+  display: flex;
+}
+#wheel {
+  width: var(--padl-h);
+  height: var(--padl-h);
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+}
+#wheel svg,
+#tiltDial svg {
+  width: 100%;
+  height: 100%;
+}
+#wheel.on {
+  filter: drop-shadow(0 0 10px #d4ff3588);
+}
+#tiltBox {
+  align-items: center;
+  gap: 10px;
+}
+#tiltDial {
+  width: 64px;
+  height: 64px;
+  opacity: 0.85;
+}
+#touch #recenter {
+  width: auto;
+  padding: 0 14px;
+  font-size: 12px;
+}
+:where(html.touch[data-steer="wheel"]) #map {
+  width: 92px;
+}
+/* Right thumb: colour-coded Gas / Brake / Nitro / Drift. */
+#padR [data-bind="KeyW"] {
+  border-color: #d4ff35b0;
+}
+#padR [data-bind="KeyS"] {
+  border-color: #ff613cb0;
+}
+#padR [data-bind="ShiftLeft"] {
+  border-color: #55e6ffb0;
+  color: #bff6ff;
+}
+#padR [data-bind="ShiftLeft"].on {
+  background: #55e6ff;
+  color: #071018;
+}
+#padR [data-bind="KeyS"].on {
+  background: #ff613c;
+}
+/* Steering picker in the Controls card. */
+.steerPick {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+.steerPick .chip {
+  flex: 1;
+  justify-content: center;
+  white-space: nowrap;
+}
+.steerPick .chip.active {
+  background: var(--acid);
+  color: #10131a;
+}
+.card .tip {
+  margin: 10px 0 4px;
+}
+#sense {
+  accent-color: var(--acid);
+  max-width: 55%;
+}
+/* Short landscape phones: dialogs fit without scrolling (scrolling a turned page is unreliable). */
+:where(html.h550:not(.portrait)) .card {
+  padding: 14px 22px;
+}
+:where(html.h550:not(.portrait)) .card h2 {
+  font-size: 26px;
+  margin: 4px 0 8px;
+}
+:where(html.h550:not(.portrait)) .card p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+:where(html.h550:not(.portrait)) .card .row {
+  margin: 6px 0;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+:where(html.h550:not(.portrait)) .card .row .chip {
+  height: 32px;
+  font-size: 11px;
+  padding: 0 8px;
+}
+:where(html.h550:not(.portrait)) .card .action {
+  height: 44px;
+  margin-top: 8px;
+  font-size: 16px;
+}
+:where(html.h550:not(.portrait)) .card .link {
+  padding: 5px 0;
+  min-height: 0;
+}
+/* Right-thumb cluster sizes (landscape phone). */
+:root {
+  --nh: clamp(50px, calc(15 * var(--vh)), 74px);
+  --bh: clamp(70px, calc(22 * var(--vh)), 112px);
+  --bw: clamp(60px, calc(9 * var(--vw)), 92px);
+  --gw: clamp(62px, calc(9.4 * var(--vw)), 96px);
+  --dw: clamp(48px, calc(6.6 * var(--vw)), 72px);
+}
+html[data-steer="wheel"] {
+  --padl-h: clamp(122px, calc(40 * var(--vh)), 200px);
+}
+/* 3D controls (src/controls3d.js) draw every button; the DOM buttons stay as invisible touch areas. */
+#pads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+html.pads3d #touch button,
+html.pads3d #touch .on,
+html.pads3d #touch button:active {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: transparent !important;
+  box-shadow: none !important;
+}
+html.pads3d #wheel svg,
+html.pads3d #tiltDial svg {
+  visibility: hidden;
+}
+html.pads3d #wheel.on {
+  filter: none;
+}
+/* Controls are see-through, like big racing games: ~35% transparent, the road shows through. */
+#pads {
+  opacity: 0.65;
+}
+#touch {
+  opacity: 1;
+}
+/* Lights + Horn next to the steering; in wheel mode the horn is the wheel's hub. */
+#padL .extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#touch #lightsKey,
+#touch #hornKey {
+  width: 64px;
+  height: 38px;
+  font-size: 11px;
+}
+#touch.m-wheel #hornKey {
+  display: none;
+}
+#wheel {
+  position: relative;
+}
+#touch #hornHub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  height: 34%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}

@@ -1,0 +1,216 @@
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { T, V, view, clamp } from "./common.js";
+const CARS = 5;
+// Real camera + object motion blur. Every pixel's world position is rebuilt from depth and moved back to
+// where it was one frame ago, together with the race car it belongs to (the cars carry their own motion, so
+// a car the camera follows stays sharp while the road, kerbs and trees streak). Colour is then averaged
+// along that screen path for the length of a 1/80 s shutter, so the blur grows with real speed and turn rate.
+class MotionBlurPass extends ShaderPass {
+  constructor(g) {
+    super({
+      defines: { SAMPLES: 8, CARS },
+      uniforms: {
+        tDiffuse: { value: null },
+        tDepth: { value: null },
+        invViewProj: { value: new T.Matrix4() },
+        prevViewProj: { value: new T.Matrix4() },
+        carInv: { value: Array.from({ length: CARS }, () => new T.Matrix4()) },
+        carPrev: { value: Array.from({ length: CARS }, () => new T.Matrix4()) },
+        shutter: { value: 0 },
+        near: { value: 0.055 },
+        far: { value: 5100 },
+        maxBlur: { value: 0.06 },
+      },
+      vertexShader:
+        "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `
+        uniform sampler2D tDiffuse,tDepth;
+        uniform mat4 invViewProj,prevViewProj,carInv[CARS],carPrev[CARS];
+        uniform float shutter,near,far,maxBlur;
+        varying vec2 vUv;
+        float metres(float d){return near*far/(far-d*(far-near));}
+        void main(){
+          vec4 base=texture2D(tDiffuse,vUv);
+          if(shutter<=0.){gl_FragColor=base;return;}
+          float d=texture2D(tDepth,vUv).r;
+          vec4 w=invViewProj*vec4(vUv*2.-1.,d*2.-1.,1.);
+          w/=w.w;
+          vec4 past=w;
+          // A pixel on a race car moves with that car (body box: centre y .095, half size 1.17 x .72 x 2.42).
+          for(int i=0;i<CARS;i++){
+            vec3 l=(carInv[i]*w).xyz;
+            if(all(lessThan(abs(l-vec3(0.,.095,0.)),vec3(1.25,.8,2.5)))){past=carPrev[i]*vec4(l,1.);break;}
+          }
+          vec4 p=prevViewProj*past;
+          vec2 v=(vUv-(p.xy/p.w*.5+.5))*shutter;
+          float len=length(v);
+          if(len>maxBlur)v*=maxBlur/len;
+          if(len<.0012){gl_FragColor=base;return;}
+          float z=metres(d),jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          vec3 sum=base.rgb;float total=1.;
+          for(int i=0;i<SAMPLES;i++){
+            vec2 uv=vUv+v*((float(i)+jitter)/float(SAMPLES)-.5);
+            // Skip samples on nearer objects so a sharp car never smears over the blurred road behind it.
+            float keep=step(z*.9-1.5,metres(texture2D(tDepth,uv).r));
+            sum+=texture2D(tDiffuse,uv).rgb*keep;
+            total+=keep;
+          }
+          gl_FragColor=vec4(sum/total,base.a);
+        }`,
+    });
+    this.g = g;
+    this.on = true;
+    try {
+      this.on = localStorage.getItem("apex.blur") !== "0";
+    } catch {}
+    this.vp = new T.Matrix4();
+    this.prev = new T.Matrix4();
+    this.cars = Array.from({ length: CARS }, () => new T.Matrix4());
+    this.fresh = true;
+  }
+  // Call once per frame after the camera and cars are placed. still=true starts a new shot without blur.
+  update(real, active) {
+    const g = this.g,
+      cam = g.camera,
+      u = this.uniforms;
+    cam.updateMatrixWorld();
+    this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const cut = !active || this.fresh || !real;
+    u.invViewProj.value.copy(this.vp).invert();
+    u.prevViewProj.value.copy(cut ? this.vp : this.prev);
+    g.cars.slice(0, CARS).forEach((c, i) => {
+      const r = c.model.root;
+      r.updateMatrixWorld();
+      u.carInv.value[i].copy(r.matrixWorld).invert();
+      u.carPrev.value[i].copy(cut ? r.matrixWorld : this.cars[i]);
+      this.cars[i].copy(r.matrixWorld);
+    });
+    this.prev.copy(this.vp);
+    this.fresh = false;
+    u.shutter.value = cut || !this.on ? 0 : clamp(0.0125 / real, 0, 1.8);
+    u.near.value = cam.near;
+    u.far.value = cam.far;
+  }
+  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+    this.uniforms.tDepth.value = readBuffer.depthTexture;
+    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+  }
+}
+// HDR rendering pipeline. Bloom runs at a lower resolution than the scene.
+function graphics(g) {
+  const r = (g.renderer = new T.WebGLRenderer({
+    canvas: $("world"),
+    antialias: true,
+    powerPreference: "high-performance",
+  }));
+  r.toneMapping = T.ACESFilmicToneMapping;
+  r.outputColorSpace = T.SRGBColorSpace;
+  r.shadowMap.type = T.PCFSoftShadowMap;
+  g.camera = new T.PerspectiveCamera(60, 1, 0.055, 5100);
+  g.scene = new T.Scene();
+  const composer = (g.composer = new EffectComposer(r));
+  composer.addPass(new RenderPass(g.scene, g.camera));
+  g.bloom = new UnrealBloomPass(new T.Vector2(512, 256), 0.28, 0.37, 0.91);
+  composer.addPass(g.bloom);
+  // Scene depth is kept so the motion blur can rebuild each pixel's world position.
+  for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+    target.depthTexture = new T.DepthTexture(1, 1);
+    target.depthTexture.type = T.UnsignedIntType;
+  }
+  composer.addPass((g.motion = new MotionBlurPass(g)));
+  composer.addPass(
+    g.grade=new ShaderPass({
+      uniforms: { tDiffuse: { value: null },speed:{value:0},night:{value:0} },
+      vertexShader:
+        "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:`
+        uniform sampler2D tDiffuse;uniform float speed,night;varying vec2 vUv;
+        void main(){
+          vec2 v=vUv-.5;vec3 col=texture2D(tDiffuse,vUv).rgb;
+          float radius=dot(v,v);
+          float motion=speed*smoothstep(.056,.43,radius);
+          if(motion>.005){
+            vec2 stride=v*motion*.013;
+            for(int i=1;i<=4;i++) col+=texture2D(tDiffuse,vUv+float(i)*stride).rgb;
+            col*=.2;
+          }
+          float lum=dot(col,vec3(.2126,.7152,.0722));
+          col=mix(vec3(lum),col,1.075);
+          col+=vec3(.001,.003,.005)*exp(-4.*lum);
+          col*=mix(vec3(1.014,.998,.967),vec3(.96,1.,1.065),night);
+          gl_FragColor=vec4(max(col,vec3(0.))*(1.-.62*radius),1.);
+        }`
+    }),
+  );
+  composer.addPass(new OutputPass());
+}
+function size(g) {
+  const w = view.w,
+    h = view.h,
+    q = $("quality").selectedIndex,
+    r = g.renderer;
+  $("qualityText").textContent = $("quality").value;
+  g.quality = q;
+  try {
+    localStorage.setItem("apex.quality", String(q));
+  } catch {}
+  const scale = Math.min([0.78, 1, 1.55][q], devicePixelRatio);
+  r.setPixelRatio(scale);
+  r.setSize(w, h, false);
+  g.composer.setPixelRatio(scale);
+  g.composer.setSize(w, h);
+  for (const target of [g.composer.renderTarget1, g.composer.renderTarget2]) {
+    target.samples = q === 2 ? 4 : q === 1 ? 2 : 0;
+    target.dispose();
+  }
+  g.bloom.enabled = q > 0;
+  const taps = [5, 8, 12][q];
+  if (g.motion.material.defines.SAMPLES !== taps) {
+    g.motion.material.defines.SAMPLES = taps;
+    g.motion.material.needsUpdate = true;
+  }
+  g.bloom.setSize(
+    Math.floor(w * scale * (q === 1 ? 0.5 : 0.75)),
+    Math.floor(h * scale * (q === 1 ? 0.5 : 0.75)),
+  );
+  r.shadowMap.enabled = q > 0;
+  const s = g.sun.shadow;
+  s.mapSize.setScalar([512, 1024, 2048][q]);
+  if (s.map) {
+    s.map.dispose();
+    s.map = null;
+  }
+  g.camera.aspect = w / h;
+  g.camera.updateProjectionMatrix();
+  $("fx").width = w;
+  $("fx").height = h;
+}
+function sunFollow(g, p) {
+  g.sun.position.copy(p).addScaledVector(g.sunDir, 86);
+  g.sun.position.y += 11;
+  g.sun.target.position.copy(p);
+  if (g.night) g.lampSites.sort((a, b) => a.distanceToSquared(p) - b.distanceToSquared(p));
+  g.lights.forEach((l, i) => {
+    l.position.copy(g.lampSites[i]);
+    l.position.y = 8.05;
+  });
+}
+function showcase(g) {
+  const cam = g.camera,
+    r = g.cars[0].model.root,
+    w = view.w,
+    h = view.h,
+    portrait = w <= h;
+  cam.position.set(4.57, 1.09, 5.47).applyQuaternion(r.quaternion).add(r.position);
+  cam.lookAt(r.position.clone().add(new V(0, 0.18, 0)));
+  cam.fov = T.MathUtils.radToDeg(2 * Math.atan(((portrait ? 2.98 : 4.51) * h) / w / 7.1));
+  cam.setViewOffset(w, h, -w * (portrait ? 0.003 : 0.214), -h * (portrait ? 0.17 : 0.072), w, h);
+  cam.updateProjectionMatrix();
+  sunFollow(g, r.position);
+}
+
+export { graphics, size, sunFollow, showcase };
