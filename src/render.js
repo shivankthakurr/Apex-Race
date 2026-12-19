@@ -107,21 +107,6 @@ function graphics(g) {
     antialias: false, // the composer's render targets carry the MSAA
     powerPreference: "high-performance",
   }));
-  // Which GPU is the browser really using? A browser often picks a laptop's built-in Intel/AMD chip
-  // instead of the RTX, or runs on software when hardware acceleration is switched off.
-  try {
-    const gl = r.getContext(),
-      info = gl.getExtension("WEBGL_debug_renderer_info"),
-      name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    const short = name
-      .replace(/^ANGLE \(|\)$/g, "")
-      .split(",")
-      .map((s) => s.trim())
-      .find((s) => /nvidia|geforce|rtx|gtx|radeon|intel|adreno|mali|apple|swiftshader|llvmpipe|basic render|xclipse|powervr/i.test(s));
-    g.gpuName = (short || name).replace(/\s*\(0x[0-9a-f]+\)/gi, "").replace(/Direct3D.*$/i, "").trim().slice(0, 40);
-    g.gpuSoftware = /swiftshader|llvmpipe|basic render|software/i.test(name);
-    g.gpuIntegrated = !view.touch && /intel|radeon\(tm\) graphics|vega \d+ graphics|uhd|iris/i.test(name) && !/nvidia|geforce|rtx/i.test(name);
-  } catch {}
   r.toneMapping = T.ACESFilmicToneMapping;
   r.outputColorSpace = T.SRGBColorSpace;
   r.shadowMap.type = T.PCFSoftShadowMap;
@@ -164,8 +149,11 @@ function graphics(g) {
   );
   composer.addPass(new OutputPass());
 }
-// Render scale per tier, in CSS pixels (capped by the screen's own pixel density).
-const BASE = [0.78, 1, 1.25];
+// Render scale per tier, in CSS pixels (capped by the screen's own pixel density). Phones have 2-3x density,
+// so their High draws 1.5x (more than twice Medium's pixels): before, High and Medium both drew 1x there and
+// looked the same.
+const BASE = [0.78, 1, 1.25],
+  PHONE = [0.78, 1, 1.5];
 // Applies a graphics tier (0 Low, 1 Medium, 2 High). In Auto the tier comes from the frame-time controller.
 function size(g) {
   const q = (g.qualityMode = $("quality").selectedIndex),
@@ -190,7 +178,7 @@ function size(g) {
   }
   r.shadowMap.enabled = tier > 0;
   const s = g.sun.shadow;
-  s.mapSize.setScalar([512, 1024, view.touch ? 1024 : 2048][tier]);
+  s.mapSize.setScalar([512, 1024, 2048][tier]); // High: sharp shadows on phones too
   if (s.map) {
     s.map.dispose();
     s.map = null;
@@ -204,8 +192,7 @@ function resolution(g) {
     h = view.h,
     r = g.renderer,
     tier = g.quality;
-  // Phones already have ~3x pixel density: High there means better effects, not more pixels.
-  const base = view.touch ? Math.min(BASE[tier], 1) : BASE[tier];
+  const base = (view.touch ? PHONE : BASE)[tier];
   // The dynamic factor works on the pixels actually drawn, so every step down really lightens the load.
   const scale = Math.min(base, devicePixelRatio, view.touch ? 1.6 : 2) * g.auto.scale;
   g.renderScale = scale;
@@ -290,7 +277,9 @@ class AutoQuality {
     if (mean > 1.2 / aim || (gpu !== null && gpu > 15 * ms)) {
       this.good = 0;
       this.ceil = scale;
-      if (scale > 0.6) scale = Math.max(0.6, scale * 0.86);
+      // A tier picked by hand keeps its look: dynamic resolution may soften it a little, never down to Low.
+      const floor = auto ? 0.6 : [0.6, 0.75, 0.85][g.quality];
+      if (scale > floor) scale = Math.max(floor, scale * 0.86);
       else if (auto && tier > 0) {
         tier--;
         scale = 0.85;

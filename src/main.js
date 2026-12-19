@@ -542,8 +542,7 @@ class Game {
     const tier = ["Low", "Medium", "High"][this.quality],
       mode = this.qualityMode === 3 ? "Auto " + tier : tier;
     el.textContent =
-      fps + " FPS · " + mode + " · " + Math.round(this.renderScale * 100) + "% · " + this.pacing.hz + " Hz" +
-      (this.gpuName ? " · " + this.gpuName : "");
+      fps + " FPS · " + mode + " · " + Math.round(this.renderScale * 100) + "% · " + this.pacing.hz + " Hz";
     el.className = fps >= 55 ? "ok" : fps >= 40 ? "mid" : "low";
   }
 }

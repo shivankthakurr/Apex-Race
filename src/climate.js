@@ -336,7 +336,7 @@ class Climate {
     g.district.road.color.setScalar(.95-.34*this.wet);
     g.sky.material.uniforms.samples.value=[0,6,9][g.quality];
     for(const m of g.windows)m.emissiveIntensity=g.night?1.58:.36;
-    const target=this.mirror.getRenderTarget(),res=g.quality===2&&!view.touch?1024:640;
+    const target=this.mirror.getRenderTarget(),res=g.quality===2?1024:640;
     const ratio=clamp(view.w/view.h,.5,2.3);
     target.setSize(Math.round(res*Math.min(1,ratio)),Math.round(res/Math.max(1,ratio)));
     g.tunnelLights.forEach((l, i) => {
