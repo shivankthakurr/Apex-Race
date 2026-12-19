@@ -107,6 +107,21 @@ function graphics(g) {
     antialias: false, // the composer's render targets carry the MSAA
     powerPreference: "high-performance",
   }));
+  // Which GPU is the browser really using? A browser often picks a laptop's built-in Intel/AMD chip
+  // instead of the RTX, or runs on software when hardware acceleration is switched off.
+  try {
+    const gl = r.getContext(),
+      info = gl.getExtension("WEBGL_debug_renderer_info"),
+      name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const short = name
+      .replace(/^ANGLE \(|\)$/g, "")
+      .split(",")
+      .map((s) => s.trim())
+      .find((s) => /nvidia|geforce|rtx|gtx|radeon|intel|adreno|mali|apple|swiftshader|llvmpipe|basic render|xclipse|powervr/i.test(s));
+    g.gpuName = (short || name).replace(/\s*\(0x[0-9a-f]+\)/gi, "").replace(/Direct3D.*$/i, "").trim().slice(0, 40);
+    g.gpuSoftware = /swiftshader|llvmpipe|basic render|software/i.test(name);
+    g.gpuIntegrated = !view.touch && /intel|radeon\(tm\) graphics|vega \d+ graphics|uhd|iris/i.test(name) && !/nvidia|geforce|rtx/i.test(name);
+  } catch {}
   r.toneMapping = T.ACESFilmicToneMapping;
   r.outputColorSpace = T.SRGBColorSpace;
   r.shadowMap.type = T.PCFSoftShadowMap;
@@ -239,7 +254,8 @@ class AutoQuality {
     const gl = this.gl;
     while (this.queries.length && gl.getQueryParameter(this.queries[0], gl.QUERY_RESULT_AVAILABLE)) {
       const q = this.queries.shift();
-      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT)) this.gpuMs.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT))
+        this.gpuMs.push((this.lastGpu = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6));
       gl.deleteQuery(q);
     }
   }
@@ -265,9 +281,13 @@ class AutoQuality {
     this.ceil = Math.min(1, this.ceil + 0.01); // a cap set by an old slowdown slowly lifts again
     if (spike) return;
     const auto = g.qualityMode === 3; // Low / Medium / High keep their effects and only trade resolution
+    // Aim at the rate the screen can show: 60, or less when frame pacing holds 50 (100 Hz) or the browser
+    // gives only 30 (phone battery saver). A 30 cap is not a slow frame and must not blur the picture.
+    const aim = Math.min(60, g.pacing ? g.pacing.fps : 60),
+      ms = 60 / aim; // GPU budgets below are for 60 fps
     let tier = this.tier,
       scale = this.scale;
-    if (mean > 1 / 50 || (gpu !== null && gpu > 15)) {
+    if (mean > 1.2 / aim || (gpu !== null && gpu > 15 * ms)) {
       this.good = 0;
       this.ceil = scale;
       if (scale > 0.6) scale = Math.max(0.6, scale * 0.86);
@@ -275,11 +295,11 @@ class AutoQuality {
         tier--;
         scale = 0.85;
       }
-    } else if (mean < 1 / 57 && ++this.good >= 3) {
+    } else if (mean < 1.05 / aim && ++this.good >= 3) {
       this.good = 0;
-      const room = gpu === null ? true : gpu < 9;
+      const room = gpu === null ? true : gpu < 9 * ms;
       if (room && scale < Math.min(1, this.ceil) - 0.02) scale = Math.min(1, this.ceil, scale * 1.08);
-      else if (auto && room && scale >= 0.98 && tier < (view.touch ? 1 : 2) && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5)) {
+      else if (auto && room && scale >= 0.98 && tier < (view.touch ? 1 : 2) && (gpu === null ? !view.touch && tier < 1 : gpu < 6.5 * ms)) {
         tier++;
         scale = 0.85;
         this.ceil = 1;

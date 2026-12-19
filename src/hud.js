@@ -246,7 +246,7 @@ class HUD {
       row("Weather", group("setW", g.climate.names, g.climate.mode)) +
       row("Time", group("setT", ["Sunset", "Night"], g.night ? 1 : 0)) +
       row("Sound", group("setS", ["On", "Off"], g.audio.muted ? 1 : 0)) +
-      row("FPS limit", group("setCap", ["60", "Max"], g.fpsCap ? 0 : 1));
+      row("FPS limit", group("setCap", ["Auto", "60", "Max"], g.pacing.mode));
     if (touch) {
       body += row("Steering", group("setSteer", ["Arrows", "Wheel", "Tilt"], steerModes.indexOf(g.touch.mode)));
       body +=
@@ -293,10 +293,8 @@ class HUD {
       if (i !== (g.night ? 1 : 0)) g.action("KeyT");
     });
     pick("setCap", (i) => {
-      g.fpsCap = i ? 0 : 60;
-      try {
-        localStorage.setItem("apex.cap", i ? "0" : "60");
-      } catch {}
+      g.pacing.mode = i;
+      g.pacing.save();
     });
     pick("setS", (i) => {
       if (i !== (g.audio.muted ? 1 : 0)) g.action("KeyM");

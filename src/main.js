@@ -3,6 +3,7 @@ import { air, carFinish } from "./atmosphere.js";
 import { V, Q, PI, dt, clamp, mix, range, up, forward, view, measure, landscapeLock } from "./common.js";
 import { Car, Track, worldForRace } from "./physics.js";
 import { landscape, setupSky, lighting } from "./scene.js";
+import { Pacing } from "./pacing.js";
 import { graphics, size, warm, sunFollow, showcase } from "./render.js";
 import { Coupe, Cockpit } from "./car.js";
 import { loadDome, Climate, landmarks } from "./climate.js";
@@ -51,10 +52,8 @@ class Game {
     this.touchSteer = 0;
     try {
       this.showFps = localStorage.getItem("apex.fps") === "1";
-      this.fpsCap = localStorage.getItem("apex.cap") === "0" ? 0 : 60;
-    } catch {
-      this.fpsCap = 60;
-    }
+    } catch {}
+    this.pacing = new Pacing();
     this.pads = new Controls3D(this);
     this.inputs();
     size(this);
@@ -469,15 +468,10 @@ class Game {
   }
   loop(t) {
     requestAnimationFrame((time) => this.loop(time));
-    // FPS limit (Settings): on 90/120/144 Hz screens draw at most ~60 frames a second. Phones then stay
-    // cool and hold a steady 60 instead of starting at 100+ and throttling down to 40-50 when hot.
-    if (this.fpsCap) {
-      const step = 1000 / this.fpsCap;
-      this.capClock = (this.capClock ?? step) + (t - (this.capPrev ?? t));
-      this.capPrev = t;
-      if (this.capClock < step - 3) return;
-      this.capClock = Math.min(this.capClock - step, step);
-    }
+    // Frames only on whole screen refreshes (see pacing.js); menus measure the refresh rate.
+    const racing = ["race", "replay", "count"].includes(this.state);
+    if (!this.pacing.admit(t, !racing)) return;
+    const work0 = performance.now();
     const real = clamp((t - this.last) * 0.001, 0, 0.15);
     this.last = t;
     this.controller();
@@ -528,6 +522,7 @@ class Game {
     this.render(real);
     this.pads.update(real);
     this.auto.update(real);
+    if (this.state === "race") this.pacing.race(real * 1000, performance.now() - work0, this.auto.lastGpu);
     this.meter(real);
     if (!this.warmed && (this.warmWait = (this.warmWait || 0) + 1) > 20) warm(this);
   }
@@ -546,7 +541,9 @@ class Game {
     this.fpsFrames = this.fpsTime = 0;
     const tier = ["Low", "Medium", "High"][this.quality],
       mode = this.qualityMode === 3 ? "Auto " + tier : tier;
-    el.textContent = fps + " FPS · " + mode + " · " + Math.round(this.renderScale * 100) + "%";
+    el.textContent =
+      fps + " FPS · " + mode + " · " + Math.round(this.renderScale * 100) + "% · " + this.pacing.hz + " Hz" +
+      (this.gpuName ? " · " + this.gpuName : "");
     el.className = fps >= 55 ? "ok" : fps >= 40 ? "mid" : "low";
   }
 }
